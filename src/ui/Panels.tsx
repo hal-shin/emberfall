@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Check, ChevronDown, Download, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
 import { sceneById, styleIds, styles, thumbnail } from '../catalog.ts'
 import { activeMix, defaults, get, set, updateMix, usePlayer, type Panel } from '../state.ts'
 import { setSleep } from '../player.ts'
 import { Fader, IconButton, Remaining, Switch } from './primitives.tsx'
 import { Mixer } from './Mixer.tsx'
+import { OfflineDownload } from './About.tsx'
 import { Library } from './Saved.tsx'
 import { pixelSizes } from '../engine/pixels.ts'
 
@@ -223,10 +224,9 @@ function Help() {
   const scene = usePlayer((s) => s.scene)
   return (
     <>
-      <p className="help-copy">
-        A living landscape for your screen. Each scene combines original artwork with light, weather, and
-        sound generated on this device. A small neural model shapes the changes as you listen.
-      </p>
+      <button className="text-link accent" onClick={() => set({ panel: 'about' })}>
+        About Emberfall
+      </button>
       <div className="setting">
         <SunMedium />
         <div>
@@ -236,15 +236,7 @@ function Help() {
           )}
         </div>
       </div>
-      {import.meta.env.PROD && !window.emberfallAsset && (
-        <a
-          className="text-link accent offline-download"
-          href="/Emberfall.html"
-          download="Emberfall.html"
-        >
-          <Download size={16} /> Download for offline use
-        </a>
-      )}
+      <OfflineDownload />
       <div className="rule" />
       <h3>Keyboard shortcuts</h3>
       <dl className="keys">
@@ -280,10 +272,10 @@ const titles = {
   style: 'Visual style',
   timer: 'Sleep timer',
   library: 'Library',
-  help: 'Emberfall',
+  help: 'Player guide',
 }
 
-export function PanelView({ panel }: { panel: Panel }) {
+export function PanelView({ panel }: { panel: Exclude<Panel, 'about'> }) {
   const Body = contents[panel]
   const root = useRef<HTMLElement>(null)
   const startY = useRef(0)

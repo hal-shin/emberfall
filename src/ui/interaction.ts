@@ -94,6 +94,8 @@ export function mountInteraction() {
       reveal()
       return
     }
+    // The About page scrolls like a regular document, including on TV remotes.
+    if (panel === 'about' && e.key !== '?' && e.key !== 'MediaPlayPause') return
     if (el?.matches('input:not([type=range]),textarea,select,[contenteditable]')) return
     if (el?.matches('input[type=range]') && e.key.startsWith('Arrow')) return
     if (e.key === 'Tab') {

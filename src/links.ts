@@ -43,7 +43,19 @@ export function parseMixHash(hash: string): MixLink | null {
   return { scene, style, recipe: { strength, brightness, layers, ...(pixelSize && { pixelSize }) } }
 }
 
-export function openMixLink() {
+export const aboutHref = () => (location.protocol === 'file:' ? '#about' : '/about')
+const isAbout = () =>
+  location.hash === '#about' || (location.protocol !== 'file:' && /^\/about\/?$/.test(location.pathname))
+
+export function openLocation(previousMix?: string) {
+  if (isAbout()) {
+    if (get().mode !== 'asleep') set({ panel: 'about', hidden: false })
+    return
+  }
+  if (get().panel === 'about') set({ panel: null })
+  // Returning from About should leave the running mix and any newly opened
+  // guide alone. Browsers can send both events for one history traversal.
+  if (location.hash === previousMix) return
   const link = parseMixHash(location.hash)
   if (!link) {
     if (get().linked) set({ linked: null })
@@ -53,22 +65,49 @@ export function openMixLink() {
   set({ scene, style, linked: recipe, panel: null, hidden: get().mode === 'asleep' })
 }
 
+// About shares the running player. The previous history entry keeps the exact
+// mix URL, including any edits. A direct visit has no player entry to go back to.
+function syncAbout(open: boolean) {
+  if (open === isAbout()) return
+  const file = location.protocol === 'file:'
+  try {
+    if (open) {
+      history.pushState({ fromEmberfall: true }, '', aboutHref())
+    } else if (history.state?.fromEmberfall) {
+      history.back()
+    } else {
+      history.replaceState(null, '', file ? location.href.split('#')[0] : '/')
+    }
+  } catch {
+    // Sandboxed documents may disallow history changes. The page still works.
+  }
+}
+
 // Edits stay in the shared URL for this visit. Leaving the mix returns to
 // the device's normal sound settings. Save mix can keep it permanently.
-export function listenForMixLinks() {
-  window.addEventListener('hashchange', openMixLink)
-  const stop = usePlayer.subscribe(({ scene, style, linked }, prev) => {
+export function listenForNavigation() {
+  let playerHash = isAbout() ? '' : location.hash
+  function navigate() {
+    openLocation(playerHash)
+    if (!isAbout()) playerHash = location.hash
+  }
+  window.addEventListener('popstate', navigate)
+  window.addEventListener('hashchange', navigate)
+  const stop = usePlayer.subscribe(({ panel, scene, style, linked }, prev) => {
+    if ((prev.panel === 'about') !== (panel === 'about')) syncAbout(panel === 'about')
     if (!prev.linked || (linked === prev.linked && prev.style === style)) return
     const hash = linked ? mixHash({ scene, style, recipe: linked }) : ''
     if (location.hash === hash || !parseMixHash(location.hash)) return
     try {
       history.replaceState(history.state, '', location.pathname + location.search + hash)
+      playerHash = hash
     } catch {
       // A sandboxed or file: document may block URL changes.
     }
   })
   return () => {
     stop()
-    window.removeEventListener('hashchange', openMixLink)
+    window.removeEventListener('popstate', navigate)
+    window.removeEventListener('hashchange', navigate)
   }
 }

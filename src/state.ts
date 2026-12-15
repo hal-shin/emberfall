@@ -35,7 +35,7 @@ type Settings = {
   burnDown: boolean
   keepAwake: boolean
 }
-export type Panel = 'mix' | 'style' | 'timer' | 'library' | 'help'
+export type Panel = 'mix' | 'style' | 'timer' | 'library' | 'help' | 'about'
 export type Timer = { start: number; end: number }
 type Session = {
   linked: Recipe | null

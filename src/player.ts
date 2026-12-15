@@ -1,6 +1,6 @@
 import { sceneById, sceneIds, thumbnail, type SceneId } from './catalog.ts'
 import { Sound } from './engine/sound.ts'
-import { listenForMixLinks } from './links.ts'
+import { listenForNavigation } from './links.ts'
 import {
   clamp,
   defaults,
@@ -106,7 +106,7 @@ function updateMedia() {
 
 export function mountPlayer() {
   const stopSaving = persistSettings()
-  const stopLinks = listenForMixLinks()
+  const stopLinks = listenForNavigation()
   let lock: WakeLockSentinel | undefined
   let locking = false
   let disposed = false

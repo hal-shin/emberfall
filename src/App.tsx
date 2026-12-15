@@ -4,6 +4,7 @@ import {
   ChevronUp,
   EyeOff,
   Heart,
+  Info,
   LibraryBig,
   Maximize,
   Minimize,
@@ -18,8 +19,10 @@ import {
 import { asset } from './assets.ts'
 import { sceneById, sounds, styles, thumbnail } from './catalog.ts'
 import { mountScreen } from './engine/screen.ts'
+import { aboutHref } from './links.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
 import { listeningLayers, toggleFavorite, usePlayer } from './state.ts'
+import { About } from './ui/About.tsx'
 import { Gallery } from './ui/Gallery.tsx'
 import { hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
 import { PanelView } from './ui/Panels.tsx'
@@ -27,13 +30,14 @@ import { Fader, IconButton, MuteButton, Remaining } from './ui/primitives.tsx'
 
 function Stage() {
   const ref = useRef<HTMLDivElement>(null)
-  const { scene, style } = usePlayer()
+  const { scene, style, panel } = usePlayer()
   useEffect(() => mountScreen(ref.current!), [])
   return (
     <div
       className="stage"
       ref={ref}
       role="img"
+      aria-hidden={panel === 'about'}
       aria-label={sceneById(scene).alt}
       style={{ backgroundImage: 'url(' + thumbnail(scene, style) + ')' }}
     />
@@ -44,17 +48,22 @@ function Header() {
   const { panel, timer, fullScreen } = usePlayer()
   return (
     <header className="topbar">
-      <button
+      <a
         className="brand"
-        data-panel="help"
-        aria-label="About Emberfall and keyboard shortcuts"
-        title="About Emberfall · ?"
-        onClick={() => togglePanel('help')}
-        aria-expanded={panel === 'help'}
+        href={aboutHref()}
+        data-panel="about"
+        title="About Emberfall"
+        onClick={(e) => {
+          if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+          e.preventDefault()
+          togglePanel('about')
+        }}
       >
         <img src={asset('/ember.svg')} alt="" />
-        <span>Emberfall</span>
-      </button>
+        <span>Emberfall </span>
+        <span className="brand-about">About</span>
+        <Info className="brand-info" size={16} />
+      </a>
       <div className="tools">
         <button
           type="button"
@@ -223,7 +232,7 @@ export default function App() {
       }}
     >
       <Stage />
-      <div className="controls" inert={hidden}>
+      <div className="controls" inert={hidden || panel === 'about'}>
         <div className="shade" />
         <Header />
         <footer data-sheet-open={!!panel}>
@@ -235,7 +244,7 @@ export default function App() {
           <Gallery />
         </footer>
       </div>
-      {panel && <PanelView panel={panel} key={panel} />}
+      {panel === 'about' ? <About /> : panel && <PanelView panel={panel} key={panel} />}
       <div className="toast-slot" role="status">
         {message && <div className="toast">{message}</div>}
       </div>

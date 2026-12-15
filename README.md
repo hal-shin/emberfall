@@ -1,5 +1,7 @@
 # Emberfall
 
+Created by [Hal Shin](https://halshin.com/) at [Overseed AI](https://overseed.ai/).
+
 A full-screen ambience player for a TV, a second monitor, or a quiet corner of your desk. Choose from 13 scenes, nine visual styles and 22 sounds. The fire, weather, and stereo sound evolve on your device. Emberfall plays no recorded audio or video.
 
 ![The Lakeside Fire player at twilight](docs/emberfall.webp)
@@ -7,6 +9,8 @@ A full-screen ambience player for a TV, a second monitor, or a quiet corner of y
 ## Start listening
 
 Run `docker compose up --build` and open [Emberfall](http://localhost:4187). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
+
+Select the **Emberfall** wordmark to open [About Emberfall](http://localhost:4187/about). The current scene keeps playing while you browse Hal’s links. **Back to player** or **Esc** returns to the same mix. Press **?** for the player guide.
 
 For a trip or a screen without a server, click the **Emberfall** wordmark and choose **Download for offline use**. Open the downloaded HTML file in a modern browser. The complete player, model, fonts, paintings, and sound engine are inside. No account, API key, subscription, or internet connection is needed during playback.
 

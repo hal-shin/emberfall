@@ -172,6 +172,7 @@ img {
     --display-scale: 2.25;
   }
 }
+.controls a,
 .controls button,
 .controls input,
 .controls .reel {
@@ -223,6 +224,8 @@ img {
   text-shadow: 0 1px 6px #0008;
 }
 .brand {
+  text-decoration: none;
+  flex: none;
   gap: 9px;
   margin-left: -3px;
   color: var(--cream);
@@ -236,6 +239,38 @@ img {
 }
 .brand span {
   padding-top: 3px;
+}
+.brand .brand-about {
+  border-left: 1px solid #ffffff54;
+  padding: 1px 0 1px 16px;
+  margin: 3px 0 0 7px;
+  font:
+    470 clamp(14px, 1.06vw, 18px) / 1.2 'Commissioner Variable',
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+}
+.brand-info {
+  display: none;
+  margin: 3px 0 0 2px;
+}
+.brand:hover .brand-about,
+.brand:hover .brand-info {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .brand .brand-about {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: none;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .brand-info {
+    display: block;
+  }
 }
 .tools {
   gap: 7px;
@@ -274,8 +309,7 @@ img {
 }
 .tool[aria-expanded='true'],
 .tool.running,
-.liked,
-.brand[aria-expanded='true'] {
+.liked {
   color: var(--accent);
 }
 .remaining {

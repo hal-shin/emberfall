@@ -155,10 +155,6 @@ h3,
 .muted-copy {
   padding: 3px 0 6px;
 }
-.help-copy {
-  color: #e5eaf2;
-  text-wrap: pretty;
-}
 .setting {
   justify-content: space-between;
   align-items: flex-start;

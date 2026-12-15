@@ -22,6 +22,7 @@ const stage = (page: Page) => page.locator('.stage')
 const screen = (page: Page) => page.locator('.stage canvas').first()
 const errors = new WeakMap<Page, string[]>()
 const closePanel = (page: Page) => button(page, 'Close panel').click()
+const aboutLink = (page: Page) => page.getByRole('link', { name: 'Emberfall About' })
 const url = process.env.EMBERFALL_URL || '/'
 test.beforeEach(async ({ page }) => {
   const messages: string[] = []
@@ -201,8 +202,12 @@ test('sleep ends in darkness and silence, first tap only wakes the scene', async
   await button(page, '15 min').click()
   await expect(page.locator('.panel .remaining')).toHaveText(/^(15|16):/)
   await closePanel(page)
+  await aboutLink(page).click()
+  await expect(page.getByRole('heading', { name: 'About Emberfall' })).toBeVisible()
   await page.evaluate(() => (window.offset += 960500))
   await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect(page).toHaveURL(url)
+  await expect(page.locator('.about-page')).toHaveCount(0)
   await expect.poll(() => rms(page)).toBe(0)
   await page.mouse.click(189, 560)
   await expect(page.locator('.player')).not.toHaveClass(/asleep/)
@@ -571,10 +576,13 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
     'Visual style',
     'Library',
     'Sleep timer',
-    'About Emberfall and keyboard shortcuts',
+    'About',
+    'Player guide',
   ]) {
     if (name === 'Add sound') await button(page, 'Sound mixer').click()
-    if (name) await button(page, name).click()
+    if (name === 'About') await aboutLink(page).click()
+    else if (name === 'Player guide') await page.keyboard.press('?')
+    else if (name) await button(page, name).click()
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze()
@@ -584,7 +592,8 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
         name || 'Default player',
       )
       .toEqual([])
-    if (name) await closePanel(page)
+    if (name === 'About') await button(page, 'Back to player').click()
+    else if (name) await closePanel(page)
   }
 })
 
@@ -929,11 +938,120 @@ if (process.env.EMBERFALL_SOAK) {
   })
 }
 
+test('About opens directly, credits Hal Shin and Overseed AI and keeps the photo local', async ({
+  page,
+}) => {
+  const file = url.startsWith('file:')
+  await page.goto(file ? url + '#about' : '/about', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: 'About Emberfall' })).toBeVisible()
+  await expect(page).toHaveTitle('About Emberfall · Hal Shin & Overseed AI')
+  await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+  const portrait = page.locator('.creator img')
+  await portrait.evaluate((el: HTMLImageElement) => el.decode())
+  expect(await portrait.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100)
+  await expect(portrait).toHaveAttribute('src', file ? /^blob:/ : /^\/art\/hal-shin\.jpg/)
+  for (const [name, href] of [
+    ['Hal Shin', 'https://halshin.com/'],
+    ['Overseed AI', 'https://overseed.ai/'],
+    ['YouTube', 'https://www.youtube.com/@halshin'],
+    ['Discord', 'https://discord.gg/PgGCvmBde6'],
+    ['GitHub', 'https://github.com/hal-shin'],
+    ['@_halshin on X', 'https://x.com/_halshin'],
+    ['LinkedIn', 'https://www.linkedin.com/in/halshin/'],
+    ['Email', 'mailto:hal@overseed.ai'],
+  ]) {
+    const link = page.getByRole('link', { name, exact: true })
+    await expect(link).toBeVisible()
+    await expect(link).toHaveAttribute('href', href)
+    if (href.startsWith('https:')) {
+      await expect(link).toHaveAttribute('target', '_blank')
+      await expect(link).toHaveAttribute('rel', /noreferrer/)
+    }
+  }
+  await button(page, 'Back to player').click()
+  await expect(page).toHaveTitle('Emberfall · Living soundscapes')
+  await expect(page).toHaveURL(url)
+  await expect(button(page, 'Play with sound')).toBeVisible()
+})
+
+test('About and browser history keep a playing, edited mix intact', async ({ page }) => {
+  await open(page)
+  const target = new URL(page.url())
+  target.hash = 'hearth/oil/43-73/fire63m.white15.rain12'
+  await page.goto(target.href)
+  await expect(stage(page)).toHaveAttribute('data-scene', 'hearth')
+  await button(page, 'Sound mixer').click()
+  await page.getByRole('slider', { name: 'White noise volume' }).press('ArrowRight')
+  await closePanel(page)
+  await audible(page)
+  target.hash = 'hearth/oil/43-73/fire63m.white16.rain12'
+  await expect(page).toHaveURL(target.href)
+  const about = page.getByRole('heading', { name: 'About Emberfall' })
+  const clock = await page.evaluate(() => window.meter!.context.currentTime)
+  await aboutLink(page).click()
+  await expect(about).toBeVisible()
+  await expect(page).toHaveURL(url.startsWith('file:') ? url + '#about' : '/about')
+  await page.keyboard.press('ArrowRight')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'hearth')
+  await audible(page)
+  await page.goBack()
+  await expect(page).toHaveURL(target.href)
+  await expect(about).toHaveCount(0)
+  await expect(button(page, 'Pause')).toBeVisible()
+  await page.goForward()
+  await expect(about).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(target.href)
+  await expect(aboutLink(page)).toBeFocused()
+  await aboutLink(page).click()
+  await page.getByRole('button', { name: /Player guide/ }).click()
+  await expect(page).toHaveURL(target.href)
+  await expect(page.getByRole('dialog', { name: 'Player guide' })).toBeVisible()
+  await closePanel(page)
+  await button(page, 'Sound mixer').click()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('16')
+  await expect(button(page, 'Unmute Crackling fire')).toBeVisible()
+  await expect(stage(page)).toHaveAttribute('data-style', 'oil')
+  await audible(page)
+  expect(await page.evaluate(() => window.meter!.context.currentTime)).toBeGreaterThan(clock)
+})
+
+test('About keeps every contact reachable across phone rotation and TV sizes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open(page)
+  await expect(aboutLink(page)).toHaveAttribute('href', url.startsWith('file:') ? '#about' : '/about')
+  await aboutLink(page).click()
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [568, 320],
+    [667, 375],
+    [844, 390],
+    [768, 1024],
+    [1366, 768],
+    [3840, 2160],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const failures = await page.locator('.about-page').evaluate((root) => {
+      const issues: string[] = []
+      if (root.scrollWidth > root.clientWidth + 1) issues.push('horizontal scrolling')
+      for (const el of root.querySelectorAll('a,button,h1,h2,p')) {
+        const r = el.getBoundingClientRect()
+        if (r.left < -1 || r.right > window.innerWidth + 1 || r.width < 1)
+          issues.push(el.textContent || 'empty')
+      }
+      return issues
+    })
+    expect(failures, width + '×' + height).toEqual([])
+    await expect(page.getByRole('link', { name: 'Email' })).toBeInViewport()
+  }
+})
+
 test('the hosted player offers a portable file that works without the server', async ({
   page,
 }, testInfo) => {
   await open(page)
-  await button(page, 'About Emberfall and keyboard shortcuts').click()
+  await aboutLink(page).click()
   const link = page.getByRole('link', { name: 'Download for offline use' })
   if (url.startsWith('file:')) {
     await expect(link).toHaveCount(0)

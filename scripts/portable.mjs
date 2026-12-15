@@ -6,6 +6,7 @@ import { extname, join } from 'node:path'
 const root = process.argv[2] ?? '.work/dist'
 const output = join(root, 'Emberfall.html')
 const mime = {
+  '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.js': 'text/javascript',
