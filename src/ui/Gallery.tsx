@@ -1,12 +1,50 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart } from 'lucide-react'
 import { scenes, thumbnail } from '../catalog.ts'
-import { activate } from '../player.ts'
-import { usePlayer } from '../state.ts'
+import { activate, audio } from '../player.ts'
+import { activeMix, usePlayer } from '../state.ts'
 import { IconButton } from './primitives.tsx'
 
+function LevelMeter() {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const bars = ref.current!.children
+    const samples = new Float32Array(2048)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    function measure() {
+      if (document.hidden || reduced.matches || !audio.readMeter(samples)) return
+      const stride = samples.length / bars.length
+      for (let i = 0; i < bars.length; i++) {
+        let square = 0
+        for (let j = i * stride; j < (i + 1) * stride; j++) square += samples[j] * samples[j]
+        const level = Math.sqrt(square / stride)
+        const bar = bars[i] as HTMLElement
+        bar.style.transform = 'scaleY(' + Math.min(1.08, 0.14 + level * 16) + ')'
+      }
+    }
+    measure()
+    const interval = setInterval(measure, 90)
+    return () => clearInterval(interval)
+  }, [])
+  return (
+    <span ref={ref} aria-hidden="true" className="equalizer">
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  )
+}
+
 export function Gallery() {
-  const { scene, style, favorites, mode, muted, volume } = usePlayer()
+  const state = usePlayer()
+  const { scene, style, favorites, mode, muted, volume, hidden } = state
+  const metering =
+    !hidden &&
+    mode === 'playing' &&
+    !muted &&
+    !!volume &&
+    activeMix(state).layers.some((layer) => layer.level > 0 && !layer.muted)
   const row = useRef<HTMLDivElement>(null)
   const sel = useRef<HTMLButtonElement>(null)
   const drag = useRef<{ x: number; left: number; pointer: number } | null>(null)
@@ -117,14 +155,7 @@ export function Gallery() {
                 {favorites.includes(s.id) && (
                   <Heart size={14} fill="currentColor" className="heart-mark" />
                 )}
-                {active && mode === 'playing' && !muted && !!volume && (
-                  <span className="equalizer">
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                )}
+                {active && metering && <LevelMeter />}
               </span>
               <span className="tile-name">{s.name}</span>
             </button>

@@ -452,20 +452,15 @@ h1 {
   height: 10px;
   border-radius: 99px;
   background: #fff;
-  animation: bars 0.58s ease-in-out infinite alternate;
+  transform: scaleY(0.46);
+  transition: transform 95ms linear;
   transform-origin: bottom;
 }
 .equalizer i:nth-child(2) {
-  animation-delay: -0.27s;
-  animation-duration: 0.37s;
+  transform: scaleY(1);
 }
 .equalizer i:nth-child(3) {
-  animation-delay: -0.33s;
-  animation-duration: 0.75s;
-}
-.equalizer i:nth-child(4) {
-  animation-delay: -0.49s;
-  animation-duration: 0.46s;
+  transform: scaleY(0.75);
 }
 .gallery:before,
 .gallery:after {
@@ -564,14 +559,6 @@ h1 {
   box-shadow: 0 4px 34px #07142154;
   max-width: 100%;
   text-align: center;
-}
-@keyframes bars {
-  from {
-    transform: scaleY(0.26);
-  }
-  to {
-    transform: scaleY(1.08);
-  }
 }
 @keyframes thump {
   0% {

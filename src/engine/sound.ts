@@ -16,6 +16,7 @@ const url = asset('/audio/engine.js')
 // and sleep fade. Changes to one never cancel the automation on another.
 export class Sound {
   private context?: AudioContext
+  private analyser?: AnalyserNode
   private source?: AudioWorkletNode | ScriptProcessorNode
   private voices?: VoiceBank
   private volume?: GainNode
@@ -44,6 +45,9 @@ export class Sound {
     this.transport = gate
     this.sleep = timer
     master.connect(gate).connect(timer).connect(output).connect(ctx.destination)
+    this.analyser = ctx.createAnalyser()
+    this.analyser.fftSize = 2048
+    output.connect(this.analyser)
     if (ctx.audioWorklet) {
       try {
         await ctx.audioWorklet.addModule(url)
@@ -87,6 +91,12 @@ export class Sound {
     const values = levels(layers)
     if (this.voices) this.voices.setMix(values)
     else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'mix', levels: values })
+  }
+
+  readMeter(samples: Float32Array<ArrayBuffer>) {
+    if (!this.analyser || this.context?.state !== 'running') return false
+    this.analyser.getFloatTimeDomainData(samples)
+    return true
   }
 
   cue(event: Cue) {
@@ -139,6 +149,8 @@ export class Sound {
   dispose() {
     clearTimeout(this.stopping)
     this.source?.disconnect()
+    this.analyser?.disconnect()
+    this.analyser = undefined
     if (this.context) void this.context.close()
     this.loading = undefined
     this.context = undefined
