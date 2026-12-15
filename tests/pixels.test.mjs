@@ -36,6 +36,26 @@ test('pixel sizes are distinct integer multiples of display pixels and cover the
   assert.equal(pixelGrid(1366, 768, 1.25, 'Fine').cssWidth, 1368)
 })
 
+test('fractional phone and desktop scales keep whole rows and columns after layout rounding', () => {
+  for (const [w, h, dpr] of [
+    [393, 852, 2.75],
+    [412, 915, 2.625],
+    [1440, 900, 1.75],
+    [1366, 768, 1.1],
+    [1366, 768, 0.9],
+  ]) {
+    for (const size of pixelSizes) {
+      const grid = pixelGrid(w, h, dpr, size)
+      const pitch = Math.round((grid.cssWidth * dpr) / grid.width)
+      const label = [w, h, dpr, size].join(', ')
+      assert.equal(Math.round(Math.round(grid.cssWidth) * dpr), grid.width * pitch, label)
+      assert.equal(Math.round(Math.round(grid.cssHeight) * dpr), grid.height * pitch, label)
+      assert.ok(grid.cssWidth >= w && grid.cssWidth < w + (21 * pitch) / dpr, label)
+      assert.ok(grid.cssHeight >= h && grid.cssHeight < h + (21 * pitch) / dpr, label)
+    }
+  }
+})
+
 test('pixel settings round-trip through saved and shared mixes, including legacy links', () => {
   const old = { scene: 'tokyo', style: 'pixel', recipe: defaults('tokyo') }
   const oldHash = '#tokyo/pixel/65-100/rain62.city53.thunder21'

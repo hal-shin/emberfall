@@ -12,15 +12,24 @@ export function pixelGrid(width: number, height: number, density: number, size: 
   const pitch = size === 'Chunky' ? chunky : size === 'Classic' ? classic : fine
   // Browsers may first round the layout box to a whole CSS pixel, then
   // composite it at the display scale. Cover the viewport with complete
-  // cells on both grids. Up to four extra cells cover all quarter steps
-  // through 1.5x, plus the common 2x and 3x phone scales.
+  // cells on both grids. A 2.625x phone, for instance, has 21 display
+  // pixels in every 8 CSS pixels. It may take 21 candidates for an exact
+  // fit. At arbitrary zoom levels prefer the least rounding error.
   function cover(span: number) {
     const min = Math.ceil((span * density) / pitch)
-    for (let cells = min; cells < min + 5; cells++) {
-      const css = (cells * pitch) / density
-      if (Math.abs(css - Math.round(css)) < 0.001) return cells
+    let best = min
+    let error = Infinity
+    for (let cells = min; cells < min + 21; cells++) {
+      const pixels = cells * pitch
+      const rounded = Math.round(pixels / density) * density
+      const delta = Math.abs(rounded - pixels)
+      if (delta < 0.001) return cells
+      if (delta < error) {
+        best = cells
+        error = delta
+      }
     }
-    return min
+    return best
   }
   const cellsX = cover(width)
   const cellsY = cover(height)
