@@ -18,7 +18,6 @@ export const LAYERS = Object.freeze([
 
 const TAU = 2 * Math.PI
 const UINT_SCALE = 1 / 4294967296
-const quiet = 0.00008
 const smooth = (x) => x * x * (3 - 2 * x)
 const clamp01 = (x) => Math.min(1, Math.max(0, x))
 const poleAmount = (hz, rate) => 1 - Math.exp((-TAU * Math.min(hz, rate * 0.45)) / rate)
@@ -174,28 +173,6 @@ class Drops {
     }
     this.side = side
     return mid
-  }
-}
-
-class Reflections {
-  constructor(rate, early, lateral, late) {
-    this.early = Math.round(rate * early)
-    this.lateral = Math.round(rate * lateral)
-    this.late = Math.round(rate * late)
-    this.history = new Float32Array(this.late + 1)
-    this.position = 0
-    this.side = 0
-  }
-
-  next(input) {
-    const { history, position } = this
-    const early = history[(position + history.length - this.early) % history.length]
-    const lateral = history[(position + history.length - this.lateral) % history.length]
-    const late = history[(position + history.length - this.late) % history.length]
-    history[position] = input
-    this.position = (position + 1) % history.length
-    this.side = 0.1 * early - 0.077 * lateral + 0.036 * late
-    return 0.13 * early + 0.095 * lateral + 0.046 * late
   }
 }
 
@@ -1055,138 +1032,159 @@ class Crickets extends Voice {
   }
 }
 
-const CHIME_PITCHES = [293.665, 369.994, 440, 493.883, 554.365, 587.33, 739.989, 880]
-const BELL_RATIOS = [1, 2.004, 2.79, 4.08, 5.44, 7.23]
-const BELL_WEIGHTS = [1, 0.285, 0.38, 0.24, 0.13, 0.075]
-const BELL_DAMPING = [1.24, 0.73, 0.6, 0.35, 0.19, 0.096]
+// Hollow tubes hung around a wooden clapper. The first two modes are
+// slightly split, so the tail beats gently. Higher bending modes die away
+// much faster. Striking a ringing tube adds energy to its existing motion.
+const CHIME_PITCHES = [369.994, 587.33, 440, 739.989, 493.883, 659.255, 880, 987.767]
+const TUBE_MODES = [
+  // frequency ratio, strength, decay in seconds
+  [1, 1, 1.47],
+  [1, 0.38, 1.16],
+  [2.757, 0.42, 0.4],
+  [5.404, 0.22, 0.115],
+  [8.933, 0.12, 0.049],
+]
 
 class Chimes extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.bells = Array.from({ length: 8 }, () => ({
-      strength: 0,
-      age: 0,
-      pan: 0,
-      modes: BELL_RATIOS.map(() => ({ phase: 0, pitch: 0, gain: 0, loss: 0 })),
-    }))
-    this.wait = this.seconds(0.27, 0.71)
-    this.previous = -1
-    this.rings = 0
-    this.attack = 1 / (rate * 0.012)
-    this.reflections = new Reflections(rate, 0.038, 0.069, 0.118)
+    this.tubes = CHIME_PITCHES.map((frequency, index) => {
+      const key = frequency * this.between(0.998, 1.002)
+      return {
+        pan: 0.52 * Math.sin((TAU * index) / CHIME_PITCHES.length),
+        modes: TUBE_MODES.map(([ratio, weight, duration], i) => {
+          const hz = i === 1 ? key + this.between(0.66, 1.62) : key * ratio
+          const length = duration * (1.29 - 0.00047 * frequency)
+          const loss = decay(length, rate)
+          const step = this.pitch(hz)
+          return {
+            x: 0,
+            y: 0,
+            life: 0,
+            cos: Math.cos(step) * loss,
+            sin: Math.sin(step) * loss,
+            tail: Math.round(length * rate * 7),
+            weight: weight * clamp01((0.44 - hz / rate) / 0.11),
+          }
+        }),
+      }
+    })
+    this.wait = this.seconds(0.8, 2.9)
+    this.index = this.left = this.tap = 0
+    this.attack = decay(0.003, rate)
+    this.clapper = new Band(1710, 0.74, rate)
+    this.wood = new LowPass(3560, rate)
+    this.garden = new Space(rate, 1.85, 0.77, 3610)
   }
 
   ring(weather) {
-    let bell = this.bells[0]
-    for (const candidate of this.bells) {
-      if (candidate.strength < bell.strength) bell = candidate
+    if (!this.left) {
+      this.left = 2 + Math.floor(this.random() * 4)
+      this.index = Math.floor(this.random() * this.tubes.length)
+      this.direction = this.random() < 0.5 ? -1 : 1
+      this.force = this.between(0.118, 0.221) * (0.84 + 0.32 * weather.intensity)
+    } else {
+      // A side strike brushes a neighbour or swings back across the circle.
+      const offset = this.random() < 0.42 ? 4 : this.direction
+      this.index = (this.index + offset + this.tubes.length) % this.tubes.length
     }
-    if (bell.strength > 0.014) return
-
-    let index = Math.floor(this.random() * CHIME_PITCHES.length)
-    if (index === this.previous) index = (index + 3) % CHIME_PITCHES.length
-    this.previous = index
-    const fundamental = CHIME_PITCHES[index] * this.between(0.995, 1.005)
-    const duration = this.between(1.22, 2.38) * (1.1 - index * 0.025)
-    bell.age = 0
-    bell.pan = this.between(-0.72, 0.72)
-    bell.strength = this.between(0.15, 0.31) * (0.87 + 0.28 * weather.intensity)
-    for (let i = 0; i < bell.modes.length; i++) {
-      const mode = bell.modes[i]
-      const hz = fundamental * BELL_RATIOS[i]
-      mode.phase = this.between(0, TAU)
-      mode.pitch = this.pitch(hz)
-      mode.gain =
-        bell.strength *
-        BELL_WEIGHTS[i] *
-        this.between(0.8, 1.16) *
-        clamp01((0.43 - hz / this.rate) / 0.06)
-      mode.loss = decay(duration * BELL_DAMPING[i], this.rate)
+    const tube = this.tubes[this.index]
+    const gain = this.force * this.between(0.71, 1.12)
+    this.tap = gain
+    for (let i = 0; i < tube.modes.length; i++) {
+      const mode = tube.modes[i]
+      mode.x += gain * mode.weight * this.between(0.76, 1.12)
+      mode.life = mode.tail
     }
+    this.force *= this.between(0.73, 0.98)
+    this.left--
+    this.wait =
+      (this.left ? this.seconds(0.104, 0.52) : this.seconds(2.5, 7.2)) / (0.73 + 0.51 * weather.wind)
   }
 
   next(weather) {
-    if (--this.wait <= 0) {
-      this.ring(weather)
-      if (!this.rings && this.random() < 0.4) this.rings = 1 + Math.floor(this.random() * 2)
-      this.wait =
-        (this.rings ? this.seconds(0.32, 1.16) : this.seconds(2.6, 6.3)) / (0.77 + 0.45 * weather.wind)
-      if (this.rings) this.rings--
-    }
+    if (--this.wait <= 0) this.ring(weather)
     let mid = 0
     let side = 0
-    for (let i = 0; i < this.bells.length; i++) {
-      const bell = this.bells[i]
-      if (bell.strength < quiet) continue
-      let sample = 0
-      for (let j = 0; j < bell.modes.length; j++) {
-        const mode = bell.modes[j]
-        if (mode.gain < quiet) continue
-        sample += mode.gain * Math.sin(mode.phase)
-        mode.gain *= mode.loss
-        mode.phase = wrap(mode.phase + mode.pitch)
+    for (let i = 0; i < this.tubes.length; i++) {
+      const tube = this.tubes[i]
+      if (!tube.modes[0].life) continue
+      let sound = 0
+      for (let j = 0; j < tube.modes.length; j++) {
+        const mode = tube.modes[j]
+        if (!mode.life) continue
+        const x = mode.x
+        mode.x = mode.cos * x - mode.sin * mode.y
+        mode.y = mode.sin * x + mode.cos * mode.y
+        sound += mode.y
+        if (!--mode.life) mode.x = mode.y = 0
       }
-      bell.strength = bell.modes[0].gain
-      sample *= smooth(Math.min(1, bell.age * this.attack))
-      bell.age++
-      mid += sample
-      side += sample * bell.pan
+      mid += sound
+      side += sound * tube.pan
     }
-    const reflection = this.reflections.next(mid)
-    this.side = side + this.reflections.side
-    return mid + reflection
+    this.tap = this.tap > 1e-6 ? this.tap * this.attack : 0
+    mid += this.wood.next(this.clapper.next(this.noise())) * this.tap * 1.4
+    const echo = this.garden.next(mid)
+    this.side = side + this.garden.side * 0.51
+    return mid + echo * 0.57
   }
 }
 
 class Drone extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    // D, A, E, F# form an open major/add-nine chord with room between the low voices.
+    // A low open fifth with slow, independent swells of upper voices.
     this.parts = [
-      [73.416, 0.097, -0.11],
-      [110, 0.063, 0.25],
-      [146.832, 0.049, -0.52],
-      [220, 0.047, 0.52],
-      [293.665, 0.051, -0.37],
-      [369.994, 0.032, 0.33],
-      [329.628, 0.03, -0.61],
-      [440, 0.021, 0.65],
-      [659.255, 0.012, -0.08],
-    ].map(([frequency, level, pan]) => ({
+      [73.416, 0.099, -0.08],
+      [110, 0.071, 0.16],
+      [146.832, 0.057, -0.38],
+      [220, 0.064, 0.53],
+      [293.665, 0.076, -0.35],
+      [329.628, 0.038, 0.45],
+      [369.994, 0.045, -0.52],
+      [440, 0.036, 0.42],
+      [493.883, 0.023, -0.18],
+      [587.33, 0.022, 0.16],
+      [659.255, 0.013, -0.31],
+    ].map(([frequency, level, pan], i) => ({
       level,
       pan,
       phase: this.between(0, TAU),
-      pitch: this.pitch(frequency * this.between(0.998, 1.002)),
-      tide: this.between(0, TAU),
-      speed: this.pitch(this.between(0.026, 0.092)),
-      tremolo: this.between(0.26, 0.63),
+      twin: this.between(0, TAU),
+      pitch: this.pitch(frequency * this.between(0.999, 1.001)),
+      detune: this.pitch(this.between(0.16, 0.76)),
+      wait: 0,
+      intensity: i < 3 ? 0.95 : this.random(),
+      floor: i < 3 ? 0.71 : 0.02,
+      ease: 1 - decay(this.between(1.72, 4.51), rate),
     }))
-    this.air = new Band(460, 0.63, rate)
-    this.sideAir = new Band(640, 0.73, rate)
+    this.sky = new Space(rate, 2.73, 0.78, 1880)
   }
 
   next(weather) {
-    const air = 0.045 + 0.065 * weather.detail
-    let mid = air * this.air.next(this.noise())
-    let side = air * this.sideAir.next(this.noise()) * 0.71
-    const movement = 0.72 + 0.54 * weather.movement
-    const warmth = 0.84 + 0.3 * weather.intensity
+    let mid = 0
+    let side = 0
+    const movement = 0.71 + 0.57 * weather.movement
+    const warmth = 0.85 + 0.28 * weather.intensity
     for (let i = 0; i < this.parts.length; i++) {
       const part = this.parts[i]
-      const tide = Math.sin(part.tide)
-      const color = 0.075 + 0.053 * tide
-      const sample =
-        part.level *
-        warmth *
-        (1 - part.tremolo * (0.5 + 0.5 * tide)) *
-        (Math.sin(part.phase) + color * Math.sin(part.phase * 2 + 0.73))
-      mid += sample
-      side += sample * (part.pan + 0.12 * tide)
-      part.phase = wrap(part.phase + part.pitch * (1 + 0.0016 * tide))
-      part.tide = wrap(part.tide + part.speed * movement)
+      if (--part.wait <= 0) {
+        part.target = part.floor + (1 - part.floor) * this.random() ** 1.74
+        part.wait = this.seconds(2.86, 12) / movement
+      }
+      part.intensity += (part.target - part.intensity) * part.ease
+      const volume = part.level * warmth * part.intensity
+      const color = 0.061 + 0.094 * part.intensity + 0.083 * weather.detail
+      const bowed = Math.sin(part.phase) + color * Math.sin(part.phase * 2 + 0.27)
+      const twin = 0.34 * Math.sin(part.twin)
+      mid += volume * (bowed + twin)
+      side += volume * part.pan * (bowed - twin)
+      part.phase = wrap(part.phase + part.pitch)
+      part.twin = wrap(part.twin + part.pitch + part.detune * (0.5 + part.intensity))
     }
-    this.side = side
-    return mid
+    const echo = this.sky.next(mid)
+    this.side = side + 0.34 * this.sky.side
+    return mid + 0.25 * echo
   }
 }
 
@@ -1272,7 +1270,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.187, 0.27, 0.79, 0.94, 0.137, 0.199, 4.35]
+const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.187, 0.27, 0.69, 0.82, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
