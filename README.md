@@ -46,7 +46,7 @@ The QR code is generated locally. The settings live after `#` in the URL and nev
 
 | Action                            | Shortcut |
 | --------------------------------- | -------- |
-| Play or pause                     | Space    |
+| Play or pause                     | Space or Enter |
 | Previous or next scene            | ← or →   |
 | Adjust volume                     | ↑ or ↓   |
 | Mute or unmute                    | M        |
@@ -54,6 +54,8 @@ The QR code is generated locally. The settings live after `#` in the URL and nev
 | Favorite, library                 | L, B     |
 | Hide controls, full screen        | H, F     |
 | Help, close                       | ?, Esc   |
+
+For a TV browser that sends keyboard events, use **OK** (Enter) to start or pause, **Left** and **Right** to change scenes, and **Up** and **Down** for volume. OK still activates a focused button. The controls enlarge automatically on high-resolution screens.
 
 ## How it works
 

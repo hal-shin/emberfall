@@ -1,6 +1,6 @@
 .panel {
   --pad: 23px;
-  --room: calc(100dvh - var(--top) - 82px);
+  --room: calc(100% - var(--top) - 82px);
   position: absolute;
   right: var(--right);
   top: calc(var(--top) + 59px);
@@ -29,7 +29,7 @@
 .panel.panel-style {
   top: auto;
   bottom: var(--control-top);
-  max-height: calc(100dvh - var(--control-top) - max(20px, var(--top)));
+  max-height: calc(100% - var(--control-top) - max(20px, var(--top)));
 }
 .panel.panel-help {
   right: auto;

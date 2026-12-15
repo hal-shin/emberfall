@@ -47,7 +47,7 @@ export function Gallery() {
     activeMix(state).layers.some((layer) => layer.level > 0 && !layer.muted)
   const row = useRef<HTMLDivElement>(null)
   const sel = useRef<HTMLButtonElement>(null)
-  const drag = useRef<{ x: number; left: number; pointer: number } | null>(null)
+  const drag = useRef<{ x: number; left: number; pointer: number; scale: number } | null>(null)
   const moved = useRef(false)
   const [left, setLeft] = useState(false)
   const [right, setRight] = useState(true)
@@ -93,7 +93,10 @@ export function Gallery() {
   function start(e: PointerEvent<HTMLDivElement>) {
     moved.current = false
     if (e.pointerType === 'mouse' && e.button === 0) {
-      drag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, pointer: e.pointerId }
+      const reel = e.currentTarget
+      // Pointer coordinates use screen pixels. Scroll offsets use local CSS pixels.
+      const scale = reel.getBoundingClientRect().width / reel.clientWidth
+      drag.current = { x: e.clientX, left: reel.scrollLeft, pointer: e.pointerId, scale }
     }
   }
   function move(e: PointerEvent<HTMLDivElement>) {
@@ -106,7 +109,7 @@ export function Gallery() {
     if (Math.abs(e.clientX - origin.x) > 4) {
       moved.current = true
       e.currentTarget.setPointerCapture(e.pointerId)
-      e.currentTarget.scrollLeft = origin.left + origin.x - e.clientX
+      e.currentTarget.scrollLeft = origin.left + (origin.x - e.clientX) / origin.scale
     }
   }
   function shift(direction: number) {

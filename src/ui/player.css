@@ -129,6 +129,33 @@ img {
   transition: opacity 0.22s var(--ease);
   pointer-events: none;
 }
+/* Keep the 1080p player proportions at TV viewing distances. Let the
+   canvas choose its resolution independently of the interface. */
+.controls,
+.panel,
+.toast-slot {
+  zoom: var(--display-scale, 1);
+}
+@media (min-width: 2400px) and (min-height: 1350px) {
+  .player {
+    --display-scale: 1.2;
+  }
+}
+@media (min-width: 2880px) and (min-height: 1620px) {
+  .player {
+    --display-scale: 1.4;
+  }
+}
+@media (min-width: 3520px) and (min-height: 1980px) {
+  .player {
+    --display-scale: 1.75;
+  }
+}
+@media (min-width: 4800px) and (min-height: 2700px) {
+  .player {
+    --display-scale: 2.25;
+  }
+}
 .controls button,
 .controls input,
 .controls .reel {

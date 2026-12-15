@@ -101,8 +101,12 @@ export function mountInteraction() {
       return
     }
     if (e.key === ' ' && el?.matches('button:focus-visible')) return
+    // TV remotes often send Enter for OK. Leave form and focus activation to the browser.
+    if (e.key === 'Enter' && (panel || el?.closest('button, a, input'))) return
     const commands: Record<string, () => void> = {
       ' ': togglePlayback,
+      enter: togglePlayback,
+      mediaplaypause: togglePlayback,
       arrowright: () => step(1),
       arrowleft: () => step(-1),
       arrowup: () => setVolume(get().volume + 0.05),

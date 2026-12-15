@@ -231,6 +231,41 @@ test('keyboard access, auto-hide, focus and recovery', async ({ page }) => {
   await expect(button(page, 'Pause')).toBeVisible()
 })
 
+test('4K controls, remote playback, focus and gallery dragging', async ({ page }) => {
+  await page.setViewportSize({ width: 3840, height: 2160 })
+  await open(page)
+  const tool = button(page, 'Sound mixer')
+  expect((await tool.boundingBox())!.height).toBeGreaterThan(80)
+  await page.keyboard.press('Enter')
+  await audible(page)
+  await page.keyboard.press('h')
+  await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+  await page.keyboard.press('Enter')
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  await expect.poll(() => rms(page)).toBe(0)
+  await page.keyboard.press('ArrowLeft')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'galaxy')
+  await expect(button(page, 'Stardust')).toBeInViewport({ ratio: 0.95 })
+  await page.keyboard.press('ArrowRight')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'alpine')
+  const first = button(page, 'Lakeside Fire')
+  await expect.poll(() => page.locator('.reel').evaluate((el) => el.scrollLeft)).toBeLessThan(2)
+  const origin = (await first.boundingBox())!
+  const x = origin.x + origin.width / 2
+  const y = origin.y + origin.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 200, y, { steps: 6 })
+  await page.mouse.up()
+  await expect
+    .poll(async () => Math.abs((await first.boundingBox())!.x - origin.x + 200))
+    .toBeLessThan(5)
+  await tool.press('Enter')
+  await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 0.99 })
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  await closePanel(page)
+})
+
 test('all scenes and styles are distinct, moving, selectable and retain brightness', async ({
   page,
 }) => {
