@@ -30,9 +30,9 @@ const sources: Record<SceneId, string> = {
 }
 
 const vertex = `
+layout(location=0) in vec2 p;
 out vec2 vScreen;
 void main() {
-  vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
   gl_Position=vec4(p*2.-1.,0.,1.);
   vScreen=vec2(p.x,1.-p.y);
 }
@@ -105,10 +105,16 @@ export type Painter = {
   dispose(): void
 }
 
-export function makeWebGL(gl: GL): Painter {
+export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(1))[0]): Painter {
   const programs = new Map<SceneId, ReturnType<typeof program>>()
   const points = program(gl, pointsVert, pointsFrag)
-  const noise = noiseTexture(gl, crypto.getRandomValues(new Uint32Array(1))[0])
+  const noise = noiseTexture(gl, seed)
+  // Bind attribute zero so desktop OpenGL drivers do not need to emulate it.
+  const screenTriangle = gl.createBuffer()!
+  gl.bindBuffer(gl.ARRAY_BUFFER, screenTriangle)
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2]), gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   const art = texture(gl, 0)
   const mask = texture(gl, 2)
   const particleData = new Float32Array(1024 * 6)
@@ -195,6 +201,7 @@ export function makeWebGL(gl: GL): Painter {
       gl.deleteTexture(art)
       gl.deleteTexture(noise)
       gl.deleteTexture(mask)
+      gl.deleteBuffer(screenTriangle)
       gl.deleteBuffer(particleBuffer)
       gl.deleteVertexArray(particles)
       gl.deleteProgram(points.program)

@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 4187 --strictPort",
     "build": "pnpm check && vite build",
+    "thumbnails": "node scripts/thumbnails.mjs",
     "portable": "pnpm build && node scripts/portable.mjs",
     "check": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
