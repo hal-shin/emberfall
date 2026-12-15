@@ -13,7 +13,7 @@ For a trip or a screen without a server, click the **Emberfall** wordmark and ch
 ## Make a mix
 
 - **Sounds** lets you layer up to six sounds. Select the name of a layer to swap it, or adjust its level and mute it independently. Try a little pink noise behind the rain. Turn on **Keep sounds across scenes** to carry one mix through the gallery. Turn it off to restore each scene’s own sounds.
-- **Visual style** offers Realistic, Van Gogh, and Pixel art for every scene. Set brightness and the scene’s main effect, such as flame height or snowfall. Pick a 5, 15, 30, or 60 minute interval to change scenes automatically. Rotation waits while a panel is open.
+- **Visual style** offers Realistic, Van Gogh, and Pixel art for every scene. Set brightness and the scene’s main effect, such as flame height or snowfall. Change scenes automatically every 5, 15, 30, or 60 minutes. Rotation waits while a panel is open.
 - **Library** holds favorites and named mixes. A mix saves the picture, style, effect strength, brightness, layers, and individual levels. You can rename, replace, and delete saved mixes. Changes live in this browser’s local storage, which can be separate for each address and offline file.
 - **Sleep timer** accepts 1 to 720 minutes. With **Wind down** on, the motion eases over the last ten minutes or the last half of a shorter timer, whichever is shorter. Picture and sound fade to black and silence. Tap to wake the controls. Press Play when you want to start again.
 
@@ -77,6 +77,7 @@ pnpm dev
 - `pnpm build` creates the static site in `.work/dist`, including the offline download. `pnpm portable` also places `Emberfall.html` at the project root.
 - `pnpm thumbnails` rebuilds the gallery from real frames using Chrome and `cwebp`. Only this capture process fixes the scene seed and clock.
 - `node scripts/benchmark.mjs` measures audio rendering in 128-frame blocks for silence, fire, six layers, and a stress test with all 14 voices.
+- `node scripts/levels.mjs` uses FFmpeg to measure the loudness of three different one-minute runs of every default mix at the initial master volume.
 
 ### Browser checks
 

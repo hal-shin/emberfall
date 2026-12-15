@@ -697,7 +697,7 @@ test('a hosted mix can be copied to another screen without leaking the local pat
   await share.click()
   const field = page.getByRole('textbox', { name: 'Mix link' })
   const target = new URL(page.url())
-  target.hash = 'tokyo/natural/65-100/rain76.city59.thunder26'
+  target.hash = 'tokyo/natural/65-100/rain62.city53.thunder21'
   await expect(field).toHaveValue(target.href)
   if (!['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(target.hostname)) {
     await expect(page.getByRole('img', { name: 'QR code for this mix' })).toBeVisible()
