@@ -117,48 +117,60 @@ class Band {
   }
 }
 
-// A small pool of damped resonances models individual pops, impacting drops and bubbles.
-class Particles {
-  constructor(voice, polyphony) {
+// Water falling on a surface produces a brief impact and a much shorter,
+// higher splash. A submerged bubble resonates for several cycles. Allocate
+// the voices once and retire each one when its energy has dissipated.
+class Drops {
+  constructor(voice, count) {
     this.voice = voice
-    this.notes = Array.from({ length: polyphony }, () => ({ age: 0, level: 0 }))
+    this.pool = Array.from({ length: count }, () => ({
+      x: 0,
+      y: 0,
+      cos: 0,
+      sin: 0,
+      wet: 0,
+      loss: 0,
+      pan: 0,
+      life: 0,
+    }))
+    this.count = 0
     this.side = 0
   }
 
-  strike({ frequency, length, attack, amplitude, pan, rasp, glide }) {
-    let note = this.notes[0]
-    for (const candidate of this.notes) {
-      if (candidate.level < note.level) note = candidate
-    }
-    // Protect overlapping transients from being cut off by a new event.
-    if (note.level >= quiet) return
-    const { voice } = this
-    note.age = 0
-    note.level = amplitude
-    note.decay = decay(length, voice.rate)
-    note.attack = 1 / (attack * voice.rate)
-    note.pan = pan
-    note.rasp = rasp
-    note.phase = 0
-    note.pitch = voice.pitch(frequency)
-    note.bend = voice.pitch(frequency * (1 + glide)) - note.pitch
-    note.slide = decay(length * 0.6, voice.rate)
+  hit(frequency, cycles, strength, width, pan) {
+    if (this.count >= this.pool.length) return
+    const v = this.voice
+    const drop = this.pool[this.count++]
+    const angle = v.pitch(frequency)
+    const decayTime = cycles / frequency
+    const loss = decay(decayTime, v.rate)
+    drop.x = v.random() < 0.5 ? -strength : strength
+    drop.y = 0
+    drop.cos = Math.cos(angle) * loss
+    drop.sin = Math.sin(angle) * loss
+    drop.wet = strength * width
+    drop.loss = decay(0.72 * decayTime, v.rate)
+    drop.pan = pan
+    drop.life = Math.ceil(v.rate * decayTime * 8)
   }
 
-  next(noise) {
+  next(spray) {
     let mid = 0
     let side = 0
-    for (let i = 0; i < this.notes.length; i++) {
-      const note = this.notes[i]
-      if (note.level < quiet) continue
-      const attack = Math.min(1, note.age * note.attack)
-      const sample = note.level * attack * (Math.sin(note.phase) + note.rasp * noise)
-      note.age++
-      note.level *= note.decay
-      note.phase = wrap(note.phase + note.pitch + note.bend)
-      note.bend *= note.slide
+    const pool = this.pool
+    for (let i = this.count - 1; i >= 0; i--) {
+      const drop = pool[i]
+      const x = drop.x
+      drop.x = drop.cos * x - drop.sin * drop.y
+      drop.y = drop.sin * x + drop.cos * drop.y
+      const sample = drop.y + drop.wet * spray
+      drop.wet *= drop.loss
       mid += sample
-      side += sample * note.pan
+      side += sample * drop.pan
+      if (--drop.life <= 0) {
+        pool[i] = pool[--this.count]
+        pool[this.count] = drop
+      }
     }
     this.side = side
     return mid
@@ -381,217 +393,355 @@ class Fire extends Voice {
   }
 }
 
+// Uneven patter on leaves, wet paving and the near side of the window.
+// The far field is muffled. Individual droplets supply the bright detail.
 class Rain extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.floor = new Band(720, 0.75, rate)
-    this.spray = new Band(3790, 0.58, rate)
-    this.sides = new Band(2500, 0.7, rate)
-    this.patter = new Particles(this, 14)
-    this.event = { attack: 0.0012 }
-    this.wait = this.seconds(0.02, 0.05)
-    this.breath = 0
+    this.near = new Drops(this, 18)
+    this.sill = new LowPass(4950, rate)
+    this.sillSide = new LowPass(4650, rate)
+    this.spray = new Band(3300, 0.65, rate)
+    this.glass = new Band(460, 0.91, rate)
+    this.wall = new LowPass(980, rate)
+    this.floor = new Band(216, 0.72, rate)
+    this.sheet = new LowPass(2900, rate)
+    this.stereo = new Band(1350, 0.66, rate)
+    this.size = new LowPass(3500, rate)
+    this.porch = new Space(rate, 0.54, 0.44, 3450)
+    this.wait = this.drift = this.drip = 0
+    this.current = this.rateTarget = 1
+    this.ease = 1 - decay(0.81, rate)
+    this.run = 0
+    this.direction = 1
   }
 
   next(weather) {
-    const noise = this.noise()
-    const spray = this.spray.next(noise)
-    const sheet = (0.86 + 0.27 * weather.intensity) * (0.85 + 0.15 * Math.sin(this.breath))
-    this.breath = wrap(this.breath + (0.5 + 0.45 * weather.wind) / this.rate)
-    if (--this.wait <= 0) {
-      const event = this.event
-      const near = this.random() < 0.19
-      event.frequency = near ? this.between(575, 1550) : this.between(1400, 4600)
-      event.length = near ? this.between(0.008, 0.022) : this.between(0.002, 0.006)
-      event.amplitude = near ? this.between(0.047, 0.12) : this.between(0.013, 0.068)
-      event.pan = this.between(-0.92, 0.92)
-      event.rasp = near ? 1.3 : 2
-      event.glide = this.between(-0.28, 0.38)
-      this.patter.strike(event)
-      this.wait = this.seconds(0.002, 0.049) / (0.72 + 0.63 * weather.detail)
+    if (--this.drift <= 0) {
+      this.drift = this.seconds(0.63, 4.6)
+      this.rateTarget = this.between(0.76, 1.22)
     }
-    const drops = this.patter.next(spray)
-    this.side = 0.43 * sheet * this.sides.next(this.noise()) + this.patter.side
-    return sheet * (0.66 * this.floor.next(noise) + 0.37 * spray) + drops
+    this.current += this.ease * (this.rateTarget - this.current)
+    const pressure = this.current * (0.82 + 0.34 * weather.intensity)
+    if (--this.wait <= 0) {
+      const size = this.random() ** 3
+      const surface = this.random()
+      const large = surface < 0.175
+      const frequency =
+        (large ? this.between(435, 1150) : this.between(1150, 3950)) / (0.9 + size * 0.34)
+      const strength = (large ? 0.199 : 0.168) * (0.24 + size) * this.between(0.6, 1.15)
+      this.near.hit(
+        frequency,
+        this.between(0.69, 1.74),
+        strength,
+        large ? 0.92 : 1.16,
+        this.between(-0.82, 0.82),
+      )
+      this.wait = Math.ceil(
+        (this.rate * (0.00034 + 0.014 * this.random() ** 1.75)) /
+          (pressure * (0.8 + 0.43 * weather.detail)),
+      )
+    }
+    if (--this.drip <= 0) {
+      if (this.run === 0) {
+        this.run = 1 + Math.floor(this.random() ** 2 * 5)
+        this.direction = this.between(-0.7, 0.7)
+      }
+      const size = this.random()
+      this.near.hit(
+        this.between(345, 870),
+        this.between(1.65, 2.52),
+        0.138 + 0.146 * size,
+        0.56,
+        this.direction,
+      )
+      this.near.hit(this.between(1280, 2680), 1.4, 0.081 + 0.148 * size, 1.35, this.direction)
+      this.drip = --this.run ? this.seconds(0.086, 0.213) : this.seconds(0.16, 0.83)
+    }
+    const haze = this.noise()
+    const spray = this.spray.next(this.noise())
+    const drops = this.sill.next(this.near.next(spray))
+    const floor = this.wall.next(0.51 * this.floor.next(haze) + 0.31 * this.glass.next(haze))
+    const behind = this.sheet.next(0.094 * this.noise() + 0.073 * spray)
+    const air = this.size.next(this.stereo.next(this.noise()))
+    const reflection = this.porch.next(drops + behind)
+    this.side =
+      0.84 * this.sillSide.next(this.near.side) + 0.27 * this.porch.side + 0.168 * air * pressure
+    return pressure * (floor + behind) + 1.01 * drops + 0.27 * reflection
   }
 }
 
+// The first pressure front is followed by a rolling series of more distant,
+// bass-heavy returns. Their direction and spacing change with every strike.
 class Thunder extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.low = new Band(61, 0.75, rate)
-    this.roll = new Band(108, 1.15, rate)
-    this.rip = new Band(255, 0.88, rate)
-    this.sky = new Band(420, 0.68, rate)
-    this.sides = new Band(125, 0.85, rate)
-    this.pressure = new Pole(8.9, rate)
-    this.wait = this.seconds(1.0, 2.2)
-    this.time = -10
-    this.pan = 0
-    this.mass = 1
-    this.echoDelay = 1.3
-    this.aftershock = 0.4
+    this.bass = new Band(54, 0.83, rate)
+    this.roll = new Band(104, 0.88, rate)
+    this.front = new Band(210, 0.83, rate)
+    this.wall = new LowPass(226, rate)
+    this.ground = new LowPass(176, rate)
+    this.horizon = new LowPass(680, rate)
+    this.ridge = new Space(rate, 5.41, 0.74, 650)
+    this.rattle = new Pole(5.6, rate)
+    this.wait = this.seconds(1.3, 2.5)
+    this.time = -12
+    this.mass = this.echo = this.target = this.pan = 0
+    this.returns = this.lag = 0
+    this.rise = 1 - decay(0.096, rate)
+    this.release = decay(0.56, rate)
   }
 
   cue() {
-    // Give the light a head start and let the previous roll decay.
+    // Give lightning a head start and let an earlier roll decay.
     this.wait = Math.max(this.seconds(1.45, 3.45), this.time < 0 ? 0 : this.rate * (5 - this.time))
   }
 
   next(weather) {
     if (--this.wait <= 0) {
-      this.wait = this.seconds(6.7, 15) / (0.78 + 0.44 * weather.movement)
       this.time = 0
-      this.pan = this.between(-0.52, 0.52)
-      this.mass = this.between(0.74, 1.26)
-      this.echoDelay = this.between(0.55, 1.8)
-      this.aftershock = this.between(0.25, 0.7)
+      this.wait = this.seconds(9.8, 22) / (0.81 + 0.38 * weather.movement)
+      this.mass = this.between(0.74, 1.16)
+      this.pan = this.between(-0.33, 0.33)
+      this.returns = 4 + Math.floor(this.random() * 5)
+      this.lag = this.seconds(0.21, 0.67)
     }
     this.time += 1 / this.rate
     const t = this.time
-    let front = 0
-    let tail = 0
-    if (t >= 0 && t < 8) {
-      front = Math.min(1, t * 19) * Math.exp(-3.7 * t)
-      const lag = Math.max(0, t - this.echoDelay)
-      const echo = (1 - Math.exp(-4.2 * lag)) * Math.exp(-0.9 * lag)
-      tail = ((1 - Math.exp(-3.4 * t)) * Math.exp(-0.72 * t) + this.aftershock * echo) * this.mass
+    if (this.returns && --this.lag <= 0) {
+      this.target = this.between(0.36, 0.96) * this.mass * Math.exp(-0.24 * t)
+      this.lag = this.seconds(0.13, 1.1)
+      this.returns--
     }
-    const noise = this.noise()
-    const pressure = 1 + 3.3 * this.pressure.next(noise)
-    const bass = this.low.next(noise)
-    const roll = this.roll.next(noise)
-    const crack = this.rip.next(noise)
-    const sky = this.sky.next(noise)
-    const body =
-      pressure * (tail * (2.45 * bass + 1.92 * roll + 0.4 * crack) + front * (1.5 * crack + 0.52 * sky))
-    this.side = body * this.pan * 0.6 + (0.2 + tail * 0.85) * this.sides.next(this.noise())
-    const distance = 0.78 + 0.48 * weather.intensity
-    return distance * (body + 0.48 * bass + 0.36 * roll + 0.062 * sky)
+    this.echo += (this.target - this.echo) * this.rise
+    this.target *= this.release
+    const near = t < 0 || t > 3 ? 0 : smooth(Math.min(1, t * 9.8)) * Math.exp(-3.1 * t) * this.mass
+    const rumble = t < 0 || t > 11 ? 0 : smooth(Math.min(1, t * 3.7)) * Math.exp(-0.65 * t) * this.mass
+    const flicker = 1 + 8.3 * this.rattle.next(this.noise())
+    const low = this.ground.next(this.bass.next(this.noise()))
+    const shake = this.wall.next(this.roll.next(this.noise()))
+    const roll = (rumble + this.echo) * flicker * (1.75 * low + 1.28 * shake)
+    const impact = near * this.horizon.next(this.front.next(this.noise())) * 1.34
+    const distance = 0.8 + 0.41 * weather.intensity
+    const valley = this.ridge.next(impact + roll)
+    this.side = distance * (this.pan * (impact + roll) + this.ridge.side * 0.37 + 0.13 * shake)
+    return distance * (0.67 * low + 0.34 * shake + impact + roll + 0.39 * valley)
   }
 }
 
+// A slow gust travels across the trees. The low movement of air stays
+// centered, while separate branches rustle at slightly different times.
 class Wind extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.body = new Band(215, 0.55, rate)
-    this.air = new Band(1030, 0.67, rate)
-    this.leaves = new Band(3100, 0.75, rate)
-    this.sides = new Band(530, 0.67, rate)
-    this.turbulence = new Pole(2.2, rate)
-    this.phase = 0
-    this.veer = 0.54
-    this.strength = 0.42
-    this.target = 0.42
-    this.wait = this.seconds(1.1, 2.4)
-    this.lag = 1 - decay(0.9, rate)
+    this.bough = new Band(147, 0.82, rate)
+    this.hollow = new Band(416, 2.12, rate)
+    this.valley = new LowPass(638, rate)
+    this.cloud = new LowPass(298, rate)
+    this.sideBody = new Band(184, 0.73, rate)
+    this.leaves = new Band(1180, 0.77, rate)
+    this.tree = new LowPass(2520, rate)
+    this.sideTree = new LowPass(1770, rate)
+    this.turbulence = new Pole(1.4, rate)
+    this.flurry = new Pole(14, rate)
+    this.wait = this.tick = 0
+    this.path = this.toward = this.stir = this.breeze = 0
+    this.gust = this.speed = 0.43
+    this.inertia = 1 - decay(1.2, rate)
+    this.tilt = 1 - decay(1.84, rate)
+    this.fade = decay(0.093, rate)
+    this.swish = 1 - decay(0.04, rate)
   }
 
   next(weather) {
     if (--this.wait <= 0) {
-      this.wait = this.seconds(0.95, 4.8) / (0.7 + 0.6 * weather.movement)
-      this.target = this.between(0.15, 0.88)
+      this.wait = this.seconds(0.94, 5.1) / (0.77 + 0.45 * weather.movement)
+      this.toward = this.between(-0.55, 0.55)
+      this.speed = this.between(0.21, 0.96)
     }
-    this.strength += (this.target - this.strength) * this.lag
-    this.phase = wrap(this.phase + (0.52 + 0.62 * weather.movement) / this.rate)
-    this.veer = wrap(this.veer + 0.43 / this.rate)
-    const noise = this.noise()
-    const billow = 0.39 + this.strength * (0.49 + 0.34 * weather.wind) + Math.sin(this.phase) * 0.12
-    const eddy = 1 + 2.7 * this.turbulence.next(noise)
-    const middle = billow * eddy * (1.8 * this.body.next(noise) + 0.65 * this.air.next(noise))
-    const leaves = this.leaves.next(noise) * (0.06 + 0.32 * billow * billow * eddy) * weather.detail
-    this.side = billow * this.sides.next(this.noise()) * 0.56 + middle * 0.33 * Math.sin(this.veer)
-    return middle + leaves
+    this.gust += (this.speed - this.gust) * this.inertia
+    this.path += (this.toward - this.path) * this.tilt
+    const eddy = 5.1 * this.turbulence.next(this.noise())
+    const speed = Math.max(0.05, this.gust * (0.61 + 0.78 * weather.wind) + eddy)
+    if (--this.tick <= 0) {
+      this.stir += this.random() ** 2 * 0.35
+      this.tick = this.seconds(0.023, 0.149) / (speed + 0.19)
+    }
+    this.stir *= this.fade
+    this.breeze += (this.stir - this.breeze) * this.swish
+    const leaves = this.leaves.next(this.noise())
+    const rustle =
+      (0.16 + speed) *
+      (0.42 + 0.32 * weather.detail) *
+      (0.375 + 0.81 * this.breeze + 0.77 * this.flurry.next(this.noise()))
+    const canopy = this.tree.next(leaves * rustle)
+    const side = this.cloud.next(this.sideBody.next(this.noise()))
+    const drift = this.bough.next(this.noise()) * (0.46 + 0.71 * speed)
+    const sigh = this.hollow.next(this.noise()) * (0.22 + 0.66 * speed)
+    const body = this.valley.next(drift + sigh)
+    this.side =
+      body * this.path + side * (0.23 + speed * 0.34) + this.sideTree.next(this.noise()) * rustle * 0.53
+    return body + canopy
+  }
+}
+
+// The incoming swell, breaking lip and receding wash do not peak together.
+// A second, more distant breaker fills some of the space between arrivals.
+class Breaker {
+  constructor(voice, phase) {
+    this.phase = phase
+    this.speed = 1 / (voice.rate * voice.between(5.7, 9.6))
+    this.height = voice.between(0.68, 1.01)
+    this.breakAt = voice.between(0.29, 0.44)
+    this.direction = 1
+    this.crest = this.surge = this.wash = this.pan = 0
+  }
+
+  next(voice, weather) {
+    this.phase += this.speed * (0.87 + 0.27 * weather.movement)
+    if (this.phase >= 1) {
+      this.phase -= 1
+      this.speed = 1 / (voice.rate * voice.between(5.3, 9.9))
+      this.height = voice.between(0.62, 1.06)
+      this.breakAt = voice.between(0.26, 0.45)
+      this.direction = voice.random() < 0.5 ? -1 : 1
+    }
+    const t = this.phase
+    const front = t / this.breakAt
+    const back = (t - this.breakAt) / (1 - this.breakAt)
+    const a = smooth(Math.min(front, 1))
+    const b = smooth(Math.max(back, 0))
+    this.surge = this.height * a * (1 - b)
+    this.crest = this.height * (front < 1 ? a * a * a : (1 - b) / (1 + 4.7 * back))
+    this.wash = 4 * b * this.surge
+    this.pan = this.direction * (t - 0.48) * 0.8
   }
 }
 
 class Waves extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.deep = new Band(130, 0.77, rate)
-    this.surf = new Band(575, 0.71, rate)
-    this.foam = new Band(2240, 0.68, rate)
-    this.pebbles = new Band(3750, 0.78, rate)
-    this.sides = new Band(780, 0.59, rate)
-    this.gurgle = new Pole(12, rate)
-    this.phase = 0.16
-    this.period = this.between(5.3, 8.8)
-    this.height = this.between(0.72, 0.96)
-    this.pan = this.between(-0.48, 0.48)
-    this.nextHeight = this.height
-    this.nextPan = this.pan
+    this.near = new Breaker(this, 0.09)
+    this.far = new Breaker(this, 0.58)
+    this.distant = new LowPass(450, rate)
+    this.swell = new Band(99, 0.72, rate)
+    this.shallows = new Band(296, 0.68, rate)
+    this.breaker = new LowPass(1040, rate)
+    this.froth = new Band(1140, 0.73, rate)
+    this.edge = new LowPass(2850, rate)
+    this.sideEdge = new LowPass(2600, rate)
+    this.sideBody = new LowPass(504, rate)
+    this.foam = new Drops(this, 12)
+    this.spray = new Band(3170, 0.8, rate)
+    this.churn = new Pole(3.7, rate)
+    this.ripple = new Pole(12.5, rate)
+    this.wait = 0
   }
 
   next(weather) {
-    this.phase += (0.8 + 0.42 * weather.movement) / (this.period * this.rate)
-    if (this.phase >= 1) {
-      this.phase -= 1
-      this.period = this.between(5.3, 9.9)
-      this.nextHeight = this.between(0.56, 1.2)
-      this.nextPan = this.between(-0.68, 0.68)
+    const near = this.near,
+      far = this.far
+    near.next(this, weather)
+    far.next(this, weather)
+    const height = 0.78 + 0.39 * weather.intensity
+    const surge = near.surge * height
+    const crest = near.crest * height
+    const wash = near.wash * (0.83 + 0.35 * weather.detail)
+    if (--this.wait <= 0) {
+      const size = this.random()
+      this.foam.hit(
+        524 + 2530 * size,
+        this.between(1.17, 2.96),
+        this.between(0.042, 0.195),
+        0.9,
+        this.between(-0.87, 0.87),
+      )
+      this.wait = this.seconds(0.00048, 0.014) / (0.16 + wash + 0.5 * crest)
     }
-    this.height += ((this.nextHeight - this.height) / this.rate) * 1.9
-    this.pan += ((this.nextPan - this.pan) / this.rate) * 1.6
-    const phase = this.phase
-    const surge = Math.sin(Math.PI * phase)
-    const breakAt = 0.37
-    const crest =
-      phase < breakAt
-        ? smooth(phase / breakAt) ** 3
-        : Math.exp(-(phase - breakAt) * 5.0) * (1 - smooth((phase - breakAt) / (1 - breakAt)))
-    const wash = surge * surge * (1 - Math.exp(-phase * 6.5))
-    const power = this.height * (0.78 + 0.44 * weather.intensity)
-    const noise = this.noise()
-    const deep = this.deep.next(noise)
-    const surf = this.surf.next(noise)
-    const foam = this.foam.next(noise)
-    const stones = this.pebbles.next(noise) * (1 + 4.8 * this.gurgle.next(noise))
-    const body =
-      power * ((0.23 + 1.66 * surge * surge) * deep + (0.07 + 1.35 * crest + 0.47 * wash) * surf)
-    const texture =
-      power *
-      ((0.63 * crest + 0.25 * wash) * foam + 0.27 * wash * stones) *
-      (0.76 + 0.47 * weather.detail)
+    const distance = this.distant.next(this.noise()) * (0.17 + 0.47 * far.surge)
+    const rough = 1 + 8.7 * this.churn.next(this.noise())
+    const swell = this.swell.next(this.noise()) * (0.21 + 1.65 * surge)
+    const beach = this.shallows.next(this.noise()) * (0.39 * wash + 1.02 * crest)
+    const body = this.breaker.next(swell + beach * rough)
+    const hiss = this.froth.next(this.noise())
+    const bubbles = this.foam.next(this.spray.next(this.noise()))
+    const ripples = 1 + 6.5 * this.ripple.next(this.noise())
+    const retreat = (0.26 * crest + 1.32 * wash) * ripples
+    const surf = 0.078 + 0.236 * wash + 0.67 * crest * rough
+    const foam = this.edge.next(hiss * surf + bubbles * retreat)
+    const side = this.sideEdge.next(this.noise() * surf * 0.39 + this.foam.side * retreat)
     this.side =
-      (0.17 + 0.69 * power * wash) * this.sides.next(this.noise()) + this.pan * (body + texture) * 0.45
-    return body + texture
+      side +
+      this.sideBody.next(this.noise()) * (0.11 + 0.32 * near.surge + 0.14 * far.surge) +
+      near.pan * (foam + body)
+    return distance + body + foam
   }
 }
 
+// Air entrained at a rock lip makes overlapping, short-lived resonances.
+// Big bubbles release in spurts. A separate current carries smaller ones.
 class Stream extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.flow = new Band(860, 0.65, rate)
-    this.splash = new Band(2280, 0.62, rate)
-    this.sides = new Band(1420, 0.76, rate)
-    this.eddies = new Pole(17, rate)
-    this.bubbles = new Particles(this, 18)
-    this.event = { attack: 0.0015, rasp: 0.38 }
-    this.wait = this.seconds(0.008, 0.04)
-    this.phase = 0
+    this.pool = new Drops(this, 24)
+    this.rock = new Band(334, 0.84, rate)
+    this.channel = new LowPass(570, rate)
+    this.foam = new Band(1370, 0.7, rate)
+    this.air = new LowPass(3320, rate)
+    this.sideAir = new LowPass(1670, rate)
+    this.edge = new Band(3160, 0.82, rate)
+    this.edges = new LowPass(4370, rate)
+    this.sideDrops = new LowPass(4200, rate)
+    this.eddy = new Pole(6.7, rate)
+    this.step = 1 - decay(0.17, rate)
+    this.current = this.target = 0.68
+    this.wait = this.flurry = this.turn = this.drips = 0
+    this.pan = 0
   }
 
   next(weather) {
-    const noise = this.noise()
-    const eddies = 1 + 4.2 * this.eddies.next(noise)
-    const ripple = 0.88 + 0.14 * Math.sin(this.phase) + 0.1 * Math.sin(this.phase * 2)
-    this.phase = wrap(this.phase + (0.75 + 0.64 * weather.movement) / this.rate)
-    if (--this.wait <= 0) {
-      const event = this.event
-      const hollow = this.random() < 0.22
-      event.frequency = hollow ? this.between(430, 820) : this.between(805, 2280)
-      event.length = hollow ? this.between(0.013, 0.031) : this.between(0.004, 0.017)
-      event.amplitude = hollow ? this.between(0.052, 0.16) : this.between(0.027, 0.105)
-      event.pan = this.between(-0.82, 0.82)
-      event.glide = this.between(-0.46, -0.13)
-      this.bubbles.strike(event)
-      this.wait = this.seconds(0.003, 0.031) / (0.72 + 0.56 * weather.detail)
+    if (--this.turn <= 0) {
+      this.turn = this.seconds(0.15, 1.46)
+      this.target = this.between(0.44, 1.17)
     }
-    const splash = this.splash.next(noise)
-    const bubbles = this.bubbles.next(splash)
-    const volume = (0.87 + 0.26 * weather.intensity) * ripple
-    this.side = volume * (0.49 * this.sides.next(this.noise()) + this.bubbles.side)
-    return volume * (0.65 * this.flow.next(noise) * eddies + 0.31 * splash + bubbles)
+    this.current += (this.target - this.current) * this.step
+    const flow = (0.84 + 0.38 * weather.intensity) * (0.57 + 0.62 * this.current)
+    if (--this.wait <= 0) {
+      const size = this.random() ** 1.95
+      const pitch = 680 + 2580 * (1 - size) ** 1.7
+      this.pool.hit(
+        pitch,
+        this.between(0.9, 3.6),
+        this.between(0.016, 0.12) * (0.68 + 0.5 * size),
+        1.05,
+        this.between(-0.72, 0.72),
+      )
+      this.wait = this.seconds(0.00042, 0.0074) / (flow * (0.68 + weather.detail * 0.67))
+    }
+    if (--this.flurry <= 0) {
+      if (!this.drips) {
+        this.drips = 2 + Math.floor(this.random() * 6)
+        this.pan = this.between(-0.71, 0.71)
+      }
+      const radius = this.random()
+      this.pool.hit(
+        368 + 825 * radius,
+        this.between(2.1, 4.32),
+        this.between(0.056, 0.147),
+        0.97,
+        this.pan,
+      )
+      this.pool.hit(this.between(1550, 3140), 1.12, this.between(0.024, 0.158), 1.21, this.pan)
+      this.flurry = --this.drips ? this.seconds(0.008, 0.046) : this.seconds(0.046, 0.61)
+    }
+    const eddy = this.eddy.next(this.noise()) * 10.5
+    const body = this.channel.next(this.rock.next(this.noise())) * (0.43 + 0.29 * this.current)
+    const splash = this.edge.next(this.noise())
+    const drops = this.edges.next(this.pool.next(splash))
+    const foam = this.air.next(0.204 * this.foam.next(this.noise()) + 0.09 * splash)
+    const side = this.sideAir.next(this.noise()) * 0.174
+    this.side = flow * (side + this.sideDrops.next(this.pool.side) + eddy * 0.47 * foam)
+    return flow * (body + foam * (0.85 + eddy) + drops)
   }
 }
 
@@ -1045,7 +1195,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 0.51, 1.01, 0.43, 0.42, 0.49, 0.37, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
+const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.37, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {

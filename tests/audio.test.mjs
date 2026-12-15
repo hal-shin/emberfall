@@ -335,6 +335,14 @@ test('brown noise stays deep and even while fire has distinct, intermittent crac
   }
 })
 
+test('rain, streams, surf, and wind keep the broadband hiss below the foreground', () => {
+  for (const id of ['rain', 'stream', 'waves', 'wind']) {
+    const sound = texture(id, 48000, 'weather')
+    assert(sound.brightness < 0.28, id + ' has too much steady treble')
+    assert(sound.burst > 1.5, id + ' is missing foreground variations')
+  }
+})
+
 test('full mixes sustain real-time processing with headroom at context sample rates', () => {
   for (const rate of [8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000]) {
     const e = engineWith(ALL, 'rate-test', rate)
