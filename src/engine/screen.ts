@@ -1,0 +1,279 @@
+import { backdrop, sceneById, type Style } from '../catalog.ts'
+import { activeMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
+import { audio } from '../player.ts'
+import { makeSoftware } from './fallback.ts'
+import { makeWebGL, type Painter, type View } from './gl.ts'
+import { Motion } from './motion.ts'
+
+const glOptions: WebGLContextAttributes = {
+  alpha: false,
+  antialias: false,
+  depth: false,
+  stencil: false,
+  preserveDrawingBuffer: true,
+  powerPreference: 'low-power' as const,
+}
+
+function crop(m: Motion, aspect: number): View {
+  const image = m.tall ? 941 / 1672 : 1672 / 941
+  const w = Math.min(1, aspect / image),
+    h = Math.min(1, image / aspect)
+  const x = Math.min(1 - w, Math.max(0, m.scene.focus - w / 2))
+  const y = (1 - h) * (m.tall ? 0.34 : m.scene.id === 'alpine' ? 0.72 : 0.5)
+  return { x, y, w, h }
+}
+
+async function loadArt(url: string | null) {
+  if (!url) return null
+  const image = new Image()
+  image.decoding = 'async'
+  image.src = url
+  await image.decode()
+  return image
+}
+
+// Keep the current world visible until its replacement has decoded and compiled.
+// Slow loads from abandoned selections can never replace a more recent choice.
+export function mountScreen(stage: HTMLElement) {
+  let canvas = document.createElement('canvas')
+  const snapshot = document.createElement('canvas')
+  snapshot.className = 'outgoing'
+  stage.append(canvas, snapshot)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let painter: Painter
+  let current: Motion | null = null
+  let style: Style = 'natural'
+  let currentArt: HTMLImageElement | null = null
+  let software = false
+  let disposed = false
+  let serial = 0
+  let selection = ''
+  let raf = 0
+  let lastDraw = 0
+  let lastWeather = 0
+  let portrait = false
+  let dirty = true
+  let size: View = { x: 0, y: 0, w: 1, h: 1 }
+  let quality = 1
+  let slowFrames = 0
+  let stableFrames = 0
+  let transition: Animation | undefined
+
+  function useSoftware(reason?: unknown) {
+    if (reason) console.warn('Using software rendering', reason)
+    if (software) return
+    software = true
+    const next = document.createElement('canvas')
+    canvas.replaceWith(next)
+    canvas = next
+    painter = makeSoftware(canvas)
+    stage.dataset.renderer = 'canvas'
+    if (current) {
+      painter.switchTo(current, currentArt)
+      resize()
+    }
+  }
+
+  try {
+    const gl = canvas.getContext('webgl2', glOptions)
+    if (gl) {
+      painter = makeWebGL(gl)
+      stage.dataset.renderer = 'webgl2'
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault()
+        if (!disposed) useSoftware()
+      })
+    } else useSoftware()
+  } catch (error) {
+    useSoftware(error)
+  }
+
+  function resize() {
+    if (disposed || !current) return
+    const width = Math.max(1, stage.clientWidth)
+    const height = Math.max(1, stage.clientHeight)
+    const aspect = width / height
+    size = crop(current, aspect)
+    const cap = software ? 920_000 : 2_550_000 * quality
+    const scale =
+      style === 'pixel'
+        ? Math.min(440 / Math.max(width, height), 215 / Math.min(width, height))
+        : Math.min(window.devicePixelRatio, 2, Math.sqrt(cap / (width * height)))
+    const targetW = Math.max(1, Math.round(width * scale)),
+      targetH = Math.max(1, Math.round(height * scale))
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW
+      canvas.height = targetH
+    }
+    canvas.style.imageRendering = style === 'pixel' ? 'pixelated' : 'auto'
+    dirty = true
+    requestFrame()
+  }
+
+  function beginFade() {
+    transition?.cancel()
+    snapshot.width = canvas.width
+    snapshot.height = canvas.height
+    snapshot.style.imageRendering = canvas.style.imageRendering
+    const ctx = snapshot.getContext('2d')!
+    ctx.drawImage(canvas, 0, 0)
+    transition = snapshot.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: reduced.matches ? 180 : 1050,
+      easing: 'cubic-bezier(.37,0,.25,1)',
+    })
+    transition.onfinish = () => {
+      snapshot.width = snapshot.height = 1
+    }
+  }
+
+  async function load() {
+    const { scene, style: nextStyle } = get()
+    const tall = scene === 'alpine' && portrait
+    const key = [scene, nextStyle, tall].join('-')
+    if (key === selection) return
+    selection = key
+    const token = ++serial
+    stage.setAttribute('aria-busy', 'true')
+    try {
+      const image = await loadArt(backdrop(scene, nextStyle, tall))
+      if (disposed || token !== serial) return
+      const motion =
+        current?.scene.id === scene && current.tall === tall
+          ? current
+          : new Motion(sceneById(scene), tall)
+      if (current) beginFade()
+      try {
+        painter.switchTo(motion, image)
+      } catch (error) {
+        if (software) throw error
+        useSoftware(error)
+        painter.switchTo(motion, image)
+      }
+      current = motion
+      style = nextStyle
+      currentArt = image
+      stage.dataset.scene = scene
+      stage.dataset.style = style
+      stage.setAttribute('aria-busy', 'false')
+      lastDraw = 0
+      lastWeather = 0
+      resize()
+      draw(performance.now(), true)
+    } catch (error) {
+      if (disposed || token !== serial) return
+      stage.setAttribute('aria-busy', 'false')
+      console.error('Scene unavailable', error)
+      selection = ''
+      if (current) {
+        selection = [current.scene.id, style, current.tall].join('-')
+        set({ scene: current.scene.id, style })
+      }
+      notify('This scene could not load. Try again in a moment.')
+    }
+  }
+
+  function requestFrame() {
+    if (!disposed && !raf && current && !document.hidden) raf = requestAnimationFrame(render)
+  }
+
+  function draw(now: number, force = false) {
+    if (!current || document.hidden) return
+    const state = get()
+    const playing = state.mode === 'playing' || state.mode === 'preview'
+    if (state.mode === 'asleep') return
+    const mobile = stage.clientWidth < 850
+    const fps = style === 'pixel' ? 12 : reduced.matches ? 18 : software ? 25 : mobile ? 30 : 60
+    const elapsed = lastDraw ? Math.max(0, now - lastDraw) : 0
+    if (!force && !dirty && elapsed < 1000 / fps - 0.95) return
+    if (!force && !dirty && !playing && !state.timer) return
+    if (playing && !dirty && elapsed < 500 && !software && style !== 'pixel') {
+      if (elapsed > Math.max(51, 1380 / fps)) {
+        slowFrames++
+        stableFrames = 0
+      } else {
+        slowFrames = Math.max(0, slowFrames - 1)
+        stableFrames++
+      }
+      if (slowFrames > 16 && quality > 0.31) {
+        quality *= 0.66
+        slowFrames = 0
+        resize()
+      } else if (stableFrames > 900 && quality < 1) {
+        quality = Math.min(1, quality * 1.18)
+        stableFrames = 0
+        resize()
+      }
+    }
+    const recipe = activeMix(state)
+    const sleep = sleepProgress(state.timer, state.burnDown, Date.now())
+    current.motion = reduced.matches ? 0.24 : 1
+    current.power = recipe.strength * sleep.effect
+    current.brightness = recipe.brightness * sleep.light
+    const dt = playing ? Math.min(0.135, elapsed * 0.001) : 0
+    if (playing || !lastDraw) current.advance(dt * current.motion, dt)
+    if (playing && now - lastWeather > 125) {
+      audio.weather(current.weather)
+      lastWeather = now
+    }
+    lastDraw = now
+    dirty = false
+    painter.render(current, style, size)
+  }
+
+  function render(now: number) {
+    raf = 0
+    if (disposed) return
+    draw(now)
+    const { mode, timer } = get()
+    if (mode === 'playing' || mode === 'preview' || timer) requestFrame()
+  }
+
+  function layout() {
+    portrait = stage.clientWidth < stage.clientHeight * 0.946
+    resize()
+    void load()
+  }
+  const observer = new ResizeObserver(layout)
+  observer.observe(stage)
+  layout()
+  const unsubscribe = usePlayer.subscribe((state, prev) => {
+    if (state.scene !== prev.scene || state.style !== prev.style) void load()
+    if (
+      state.mode !== prev.mode ||
+      state.timer !== prev.timer ||
+      state.mixes !== prev.mixes ||
+      state.burnDown !== prev.burnDown
+    ) {
+      dirty = true
+      requestFrame()
+    }
+  })
+  function visibility() {
+    if (document.hidden) {
+      cancelAnimationFrame(raf)
+      raf = 0
+    } else {
+      lastDraw = 0
+      dirty = true
+      requestFrame()
+    }
+  }
+  const background = setInterval(() => {
+    if (!document.hidden || get().mode !== 'playing' || !current) return
+    // A background tab only needs a slow control signal, no visual rendering.
+    current.advance(0, 0.9)
+    audio.weather(current.weather)
+  }, 900)
+  document.addEventListener('visibilitychange', visibility)
+  return () => {
+    disposed = true
+    unsubscribe()
+    observer.disconnect()
+    clearInterval(background)
+    cancelAnimationFrame(raf)
+    transition?.cancel()
+    document.removeEventListener('visibilitychange', visibility)
+    painter.dispose()
+    stage.replaceChildren()
+  }
+}

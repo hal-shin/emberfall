@@ -1,0 +1,104 @@
+precision highp float;
+precision highp int;
+
+in vec2 vScreen;
+out vec4 fragColor;
+uniform sampler2D uImage;
+uniform sampler2D uNoise;
+uniform sampler2D uMask;
+uniform vec4 uFrame;    // Crop of the world in normalized top-left coordinates
+uniform vec4 uWeather;  // wind, intensity, movement, fine detail
+uniform vec4 uEvent;    // train, direction, meteor, lightning
+uniform float uTime, uDrift, uPower, uSeed, uFlicker, uBrightness, uMotion;
+uniform int uStyle;
+uniform bool uTall;
+uniform vec2 uSize;
+
+const float PI = 3.14159265;
+const vec3 LUMA = vec3(.2126, .7152, .0722);
+float sat(float x) { return clamp(x,0.,1.); }
+float sq(float x) {return x*x;}
+float gauss(vec2 p) {return exp(-dot(p,p));}
+float range(float a, float b, float w, float x){
+  return smoothstep(a-w,a+w,x)*(1.-smoothstep(b-w,b+w,x));
+}
+vec2 rot(vec2 p, float a) {
+  float s = sin(a), c = cos(a);
+  return mat2(c,s,-s,c)*p;
+}
+vec4 rand4(vec2 p) {
+  return texture(uNoise,(p+.5)/256.);
+}
+float value(vec2 p) {
+  vec2 f=fract(p);
+  return rand4(floor(p)+f*f*(3.-2.*f)).r;
+}
+float noise3(vec3 p) {
+  vec3 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  vec2 uv=i.xy+vec2(49.,139.)*i.z+f.xy+uSeed;
+  vec2 n=rand4(uv).rg;
+  return mix(n.r,n.g,f.z);
+}
+float fbm(vec2 p){
+  mat2 r=mat2(1.68,-1.23,1.23,1.68);
+  float h=value(p)*.55;
+  p=r*p+14.23; h+=value(p)*.265;
+  p=r*p+32.89; h+=value(p)*.126;
+  p=r*p+92.56; h+=value(p)*.059;
+  return h;
+}
+float turbulence(vec3 p){
+  float h=noise3(p)*.56;
+  p*=2.07; h+=noise3(p)*.27;
+  p*=2.11; h+=noise3(p)*.12;
+  p*=2.19; return h+noise3(p)*.05;
+}
+vec3 pic(vec2 p){return texture(uImage,p).rgb;}
+vec3 region(vec2 p){return texture(uMask,p).rgb;}
+float speck(vec2 p, float scale, float chance, float age){
+  vec2 k=p*scale;
+  vec4 r=rand4(floor(k));
+  vec2 q=fract(k)-.15-r.yz*.7;
+  float twinkle=.22+.78*sq(sin(6.28*r.y+age*(.4+r.z)));
+  return step(1.-chance,r.x)*twinkle*.002/(.002+dot(q,q))*(1.-smoothstep(.08,.16,length(q)));
+}
+float waves(vec2 p, float t) {
+  float a=noise3(vec3(p*vec2(45.,285.)+vec2(.37,-1.24)*t,t*.33));
+  float b=noise3(vec3(p*vec2(125.,740.)+vec2(-.61,1.71)*t,t*.64));
+  return a*.65+b*.35-.5;
+}
+vec3 water(vec2 uv, vec3 color, float amount, float size, float time) {
+  if(amount<.002) return color;
+  float amp = (.45+.66*uWeather.x+.4*uWeather.z)*size;
+  float w=waves(uv,time);
+  float h=waves(uv*.56+vec2(4.,9.),time*.67);
+  vec2 offset=vec2(h*.006,(w+.44*h)*.019)*amp;
+  vec3 current=pic(uv+offset);
+  current*=1.+amp*(w*.32+.09*h);
+  current+=vec3(.33,.5,.59)*smoothstep(.28,.49,w)*.37*amp;
+  return mix(color,current,amount);
+}
+float meteor(vec2 p) {
+  if (uEvent.z<0.) return 0.;
+  vec2 head=vec2(.28+.4*fract(uSeed*.917),.014+.12*fract(uSeed*88.9));
+  vec2 d=(p-head)*vec2(1.78,1.);
+  vec2 q=rot(d,.43)+vec2(.35*uEvent.z,0.);
+  float s=smoothstep(0.,.13,uEvent.z)*(1.-smoothstep(.3,1.,uEvent.z));
+  return s*(1.-smoothstep(.0,.0014,abs(q.y)))*range(.0,.12,.001,q.x)*exp(-q.x*28.);
+}
+// Chunky tangential daubs in the painted light, weather and reflections.
+vec2 brush(vec2 p, float size) {
+  vec2 h = p*vec2(315.,174.)/size;
+  vec4 r=rand4(floor(h+value(h*.22)*.81));
+  float a = value(p*24.)*5.;
+  vec2 d = rot(h,a);
+  return p+(r.zw-.5)*vec2(.003,.006)*size + .00065*sin(d.y*6.);
+}
+vec3 pixelGrade(vec3 color){
+  vec2 z=mod(floor(gl_FragCoord.xy),2.);
+  float threshold=(z.x+2.*abs(z.y-z.x)-1.5)/4.;
+  vec3 v=clamp((color-.45)*1.07+.45,0.,1.);
+  v=mix(vec3(dot(v,LUMA)),v,1.11);
+  return floor(v*vec3(12.,13.,15.)+.5+threshold*.54)/vec3(12.,13.,15.);
+}

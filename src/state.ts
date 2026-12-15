@@ -1,0 +1,206 @@
+import { create } from 'zustand'
+import { sceneById, sceneIds, soundIds, styleIds } from './catalog.ts'
+import type { Mix, SceneId, SoundId, Style } from './catalog.ts'
+
+export type Layer = { id: SoundId; level: number; muted: boolean }
+export type Recipe = { layers: Layer[]; strength: number; brightness: number }
+export type Preset = { id: string; name: string; scene: SceneId; style: Style; recipe: Recipe }
+export const maxLayers = 6
+
+export function defaults(scene: SceneId): Recipe {
+  const mix: Mix = sceneById(scene).mix
+  return {
+    layers: (Object.keys(mix) as SoundId[]).map((id) => ({ id, level: mix[id]!, muted: false })),
+    strength: 0.65,
+    brightness: 1,
+  }
+}
+
+export function levels(layers: Layer[]): Required<Mix> {
+  const result = Object.fromEntries(soundIds.map((id) => [id, 0])) as Required<Mix>
+  for (const layer of layers) result[layer.id] = layer.muted ? 0 : layer.level
+  return result
+}
+
+type Settings = {
+  scene: SceneId
+  style: Style
+  mixes: Partial<Record<SceneId, Recipe>>
+  favorites: SceneId[]
+  presets: Preset[]
+  volume: number
+  muted: boolean
+  burnDown: boolean
+  keepAwake: boolean
+}
+export type Panel = 'mix' | 'style' | 'timer' | 'library' | 'help'
+export type Timer = { start: number; end: number }
+type Session = {
+  panel: Panel | null
+  mode: 'preview' | 'playing' | 'paused' | 'asleep'
+  timer: Timer | null
+  hidden: boolean
+  fullScreen: boolean
+  rotate: number
+  message: string
+}
+const initial: Settings = {
+  scene: 'alpine',
+  style: 'natural',
+  mixes: {},
+  favorites: [],
+  presets: [],
+  volume: 0.56,
+  muted: false,
+  burnDown: true,
+  keepAwake: true,
+}
+export const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(n, max))
+const unit = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? clamp(value) : fallback
+const storageKey = 'emberfall:settings:v1'
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value)
+function validRecipe(value: unknown): Recipe | undefined {
+  if (!isObject(value) || !Array.isArray(value.layers)) return
+  const layers: Layer[] = []
+  for (const item of value.layers) {
+    if (!isObject(item)) continue
+    const id = item.id as SoundId
+    if (soundIds.includes(id) && !layers.some((l) => l.id === id))
+      layers.push({ id, level: unit(item.level, 0.45), muted: item.muted === true })
+    if (layers.length === maxLayers) break
+  }
+  return {
+    layers,
+    strength: unit(value.strength, 0.65),
+    brightness: Math.max(0.15, unit(value.brightness, 1)),
+  }
+}
+
+export function parseSettings(json: string | null): Settings {
+  try {
+    const raw: unknown = json && JSON.parse(json)
+    if (!isObject(raw)) return initial
+    const result: Settings = { ...initial, mixes: {}, presets: [] }
+    if (sceneIds.includes(raw.scene as SceneId)) result.scene = raw.scene as SceneId
+    if (styleIds.includes(raw.style as Style)) result.style = raw.style as Style
+    if (isObject(raw.mixes)) {
+      for (const key of sceneIds) {
+        const recipe = validRecipe(raw.mixes[key])
+        if (recipe) result.mixes[key] = recipe
+      }
+    }
+    if (Array.isArray(raw.presets)) {
+      for (const preset of raw.presets) {
+        if (
+          !isObject(preset) ||
+          typeof preset.id !== 'string' ||
+          typeof preset.name !== 'string' ||
+          !sceneIds.includes(preset.scene as SceneId) ||
+          !styleIds.includes(preset.style as Style)
+        )
+          continue
+        const recipe = validRecipe(preset.recipe)
+        if (recipe && !result.presets.some((p) => p.id === preset.id))
+          result.presets.push({
+            id: preset.id,
+            name: preset.name.slice(0, 48),
+            scene: preset.scene as SceneId,
+            style: preset.style as Style,
+            recipe,
+          })
+      }
+    }
+    const favorites = raw.favorites
+    if (Array.isArray(favorites)) result.favorites = sceneIds.filter((id) => favorites.includes(id))
+    result.volume = unit(raw.volume, initial.volume)
+    result.muted = raw.muted === true
+    result.burnDown = raw.burnDown !== false
+    result.keepAwake = raw.keepAwake !== false
+    return result
+  } catch {
+    return initial
+  }
+}
+
+function readSettings() {
+  try {
+    return parseSettings(localStorage.getItem(storageKey))
+  } catch {
+    return initial
+  }
+}
+export const usePlayer = create<Settings & Session>(() => ({
+  ...readSettings(),
+  panel: null,
+  timer: null,
+  mode: 'preview',
+  hidden: false,
+  fullScreen: false,
+  rotate: 0,
+  message: '',
+}))
+export const get = usePlayer.getState
+export const set = usePlayer.setState
+export const activeMix = (state: Settings) => state.mixes[state.scene] ?? defaults(state.scene)
+export function updateMix(patch: Partial<Recipe>) {
+  const state = get()
+  set({ mixes: { ...state.mixes, [state.scene]: { ...activeMix(state), ...patch } } })
+}
+
+export function persistSettings() {
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const keys = Object.keys(initial) as (keyof Settings)[]
+  function write() {
+    if (!timeout) return
+    clearTimeout(timeout)
+    timeout = undefined
+    const state = get()
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify(Object.fromEntries(keys.map((key) => [key, state[key]]))),
+      )
+    } catch {
+      notify('Storage is unavailable. Changes will last for this visit.')
+    }
+  }
+  const unsubscribe = usePlayer.subscribe((state, prev) => {
+    if (keys.some((key) => state[key] !== prev[key])) {
+      clearTimeout(timeout)
+      timeout = setTimeout(write, 125)
+    }
+  })
+  window.addEventListener('pagehide', write)
+  return () => {
+    write()
+    unsubscribe()
+    window.removeEventListener('pagehide', write)
+  }
+}
+
+let toast: ReturnType<typeof setTimeout>
+export function notify(message: string) {
+  clearTimeout(toast)
+  set({ message })
+  toast = setTimeout(() => set({ message: '' }), 2800)
+}
+
+export function toggleFavorite(scene = get().scene) {
+  const { favorites } = get()
+  const saved = favorites.includes(scene)
+  set({ favorites: saved ? favorites.filter((s) => s !== scene) : [...favorites, scene] })
+  notify(saved ? 'Removed from favorites' : 'Added to favorites')
+}
+
+export function sleepProgress(timer: Timer | null, burnDown: boolean, now: number) {
+  if (!timer) return { sound: 1, effect: 1, light: 1 }
+  const left = timer.end - now
+  const full = timer.end - timer.start
+  return {
+    sound: clamp(left / (burnDown ? Math.min(60_000, full / 3) : 1000)),
+    effect: burnDown ? clamp(left / Math.min(600_000, full / 2)) : 1,
+    light: clamp(left / (burnDown ? Math.min(90_000, full / 3) : 1500)),
+  }
+}
