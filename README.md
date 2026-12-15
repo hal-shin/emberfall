@@ -1,9 +1,125 @@
 # Emberfall
 
-A full-screen generative ambience player. Scenes and stereo audio evolve locally in your browser.
+A full-screen ambience player for a TV, a second monitor, or a quiet corner of your desk. The fire, weather, and stereo sound evolve on your device. Emberfall plays no recorded audio or video.
 
-## Run
+![The Lakeside Fire player at twilight](docs/emberfall.webp)
 
-Use `docker compose up --build` and open http://localhost:4187. Stop with Ctrl+C. There is no database, account or API key.
+## Start listening
 
-For local development use Node 24 and pnpm 10.33.0. Run `pnpm install --frozen-lockfile` and `pnpm dev`.
+Run `docker compose up --build` and open [Emberfall](http://localhost:4187). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
+
+For a trip or a screen without a server, click the **Emberfall** wordmark and choose **Download for offline use**. Open the downloaded HTML file in a modern browser. The complete player, model, fonts, paintings, and sound engine are inside. No account, API key, subscription, or internet connection is needed during playback.
+
+## Make a mix
+
+- **Sounds** lets you layer up to six sounds. Select the name of a layer to swap it, or adjust its level and mute it independently. Try a little pink noise behind the rain. Turn on **Keep sounds across scenes** to carry one mix through the gallery. Turn it off to restore each scene’s own sounds.
+- **Visual style** offers Realistic, Van Gogh, and Pixel art for every scene. Set brightness and the scene’s main effect, such as flame height or snowfall. Pick a 5, 15, 30, or 60 minute interval to change scenes automatically. Rotation waits while a panel is open.
+- **Library** holds favorites and named mixes. A mix saves the picture, style, effect strength, brightness, layers, and individual levels. You can rename, replace, and delete saved mixes. Changes live in this browser’s local storage, which can be separate for each address and offline file.
+- **Sleep timer** accepts 1 to 720 minutes. With **Wind down** on, the motion eases over the last ten minutes or the last half of a shorter timer, whichever is shorter. Picture and sound fade to black and silence. Tap to wake the controls. Press Play when you want to start again.
+
+### Try a scene
+
+These links use the default local Docker address. On a different host, append the same fragment to that address.
+
+| Scene                                             | When the controls are visible                                                                  |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Lakeside Fire](http://localhost:4187/#alpine)    | Tap the logs for sparks or the sky for a meteor.                                               |
+| [Tokyo Rain](http://localhost:4187/#tokyo)        | Tap the skyline to call a train. Keep city traffic in the mix to hear it pass.                 |
+| [Stone Hearth](http://localhost:4187/#hearth/oil) | Stoke a painted fire. Try [Pixel art](http://localhost:4187/#hearth/pixel) for a quieter glow. |
+| [Amalfi Sunset](http://localhost:4187/#coast)     | Touch the sea and watch the sunset reflection break apart.                                     |
+| [Fern Hollow](http://localhost:4187/#forest)      | Shake leaves loose above the waterfall.                                                        |
+| [Northern Lights](http://localhost:4187/#aurora)  | Send a shooting star over the fjord.                                                           |
+| [Kyoto Spring](http://localhost:4187/#sakura)     | Release petals from the canopy or draw ripples on the pond.                                    |
+| [First Snow](http://localhost:4187/#snow)         | Stir up a flurry.                                                                              |
+| [Blue Drift](http://localhost:4187/#jellies)      | Light up plankton near the jellyfish.                                                          |
+| [Stardust](http://localhost:4187/#galaxy)         | Tap the nebula for a shooting star.                                                            |
+
+Reduced motion slows the picture and disables interactive bursts and lightning. The first tap when controls are hidden only reveals the controls.
+
+### Another screen
+
+On the hosted player, choose **Library → Share current mix**. Copy the link or scan the QR code. Both devices need access to the same server. A link captures the settings of the mix, so the receiving screen starts with fresh motion. Each listener retains control of volume, mute, and sleep. Use **Save mix** to keep a shared mix after changing scenes.
+
+The QR code is generated locally. The settings live after `#` in the URL and never reach the server. Local file paths, saved names, and favorites stay on the original device. The offline file has no share button.
+
+### Keyboard
+
+| Action                            | Shortcut |
+| --------------------------------- | -------- |
+| Play or pause                     | Space    |
+| Previous or next scene            | ← or →   |
+| Adjust volume                     | ↑ or ↓   |
+| Mute or unmute                    | M        |
+| Sounds, visual style, sleep timer | S, V, T  |
+| Favorite, library                 | L, B     |
+| Hide controls, full screen        | H, F     |
+| Help, close                       | ?, Esc   |
+
+## How it works
+
+1. A [small neural network](src/engine/weather.ts) generates correlated changes in wind, intensity, movement, and detail. It samples fresh noise and overlaps short and long changes to keep the scene continuous. The [training script](scripts/train.py) uses 32,768 synthetic sequences and exports quantized weights. Inference runs entirely in the browser.
+2. [WebGL 2 shaders](src/engine/shaders) and [particle simulation](src/engine/motion.ts) render the movement. Eight scenes use still, AI-generated scenery. The light, flames, weather, and water change independently. Blue Drift and Stardust are drawn entirely in code. See the [artwork and prompts](docs/artwork.md) for the source paintings and portrait variants.
+3. The [stereo synthesizer](public/audio/engine.js) computes every sample of all 14 available sounds. The neural controls shape the generators, including the stereo field of white, pink, and brown noise. Fire, trains, and lightning send cues to their own sound layers. Muted or missing layers stay quiet.
+4. The renderer adapts its resolution to available frame time. A hidden tab stops drawing while its sound continues where the browser permits. The sleep fade uses the audio clock, so it can finish while the tab is hidden.
+
+A current browser with WebGL 2 gives the fullest picture. Canvas 2D provides simpler effects if graphics acceleration is unavailable. Audio uses an AudioWorklet where supported, with a main-thread Web Audio fallback on plain HTTP. **Keep screen awake** depends on browser and power settings. A plain HTTP home network address often lacks this feature. Full screen and background audio also depend on the device.
+
+## Development
+
+Use Node 24 and pnpm 10.33.0. Packages are pinned, and the workspace retains a seven-day release age gate.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+- `pnpm check` type-checks the app. `pnpm test` exercises the model, timing, particles, settings, links, and audio.
+- `pnpm build` creates the static site in `.work/dist`, including the offline download. `pnpm portable` also places `Emberfall.html` at the project root.
+- `pnpm thumbnails` rebuilds the gallery from real frames using Chrome and `cwebp`. Only this capture process fixes the scene seed and clock.
+- `node scripts/benchmark.mjs` measures audio rendering in 128-frame blocks for silence, fire, six layers, and a stress test with all 14 voices.
+
+### Browser checks
+
+The default test configuration uses an installed Chrome plus Playwright’s WebKit and Firefox. If Chrome is unavailable, install Playwright Chromium as well and set `EMBERFALL_CHROMIUM=1`.
+
+```sh
+export PLAYWRIGHT_BROWSERS_PATH="$PWD/.work/browsers"
+pnpm exec playwright install webkit firefox
+pnpm portable
+pnpm test:e2e
+EMBERFALL_URL="file://$PWD/Emberfall.html" pnpm test:e2e
+EMBERFALL_STEADY=1 pnpm exec playwright test -g 'one-minute'
+EMBERFALL_SOAK=1 pnpm exec playwright test --project chrome -g 'unattended playback'
+```
+
+The ordinary suite starts and stops its own preview server on port 4193 unless `EMBERFALL_URL` supplies a deployed URL. The file test disables networking. The optional checks run a real one-minute wind-down and over five minutes of unattended playback.
+
+### Retrain the model
+
+The trained weights are committed. Training is only needed if you want to change the dynamics.
+
+```sh
+docker build -f scripts/train.Dockerfile -t emberfall-train:local .
+docker run --rm -v "$PWD/src/engine:/out" emberfall-train:local /out/weather.json
+pnpm test
+```
+
+## Hosting
+
+Docker Compose serves a single static Nginx container with a health check. There is no database. The default address is `127.0.0.1:4187`. Stop with Ctrl+C. On a trusted home network, run `EMBERFALL_BIND=0.0.0.0 docker compose up --build` and open the host’s address on the other device. Set `EMBERFALL_PORT` to change the port.
+
+For a Linux host with user services, the [included unit](deploy/emberfall.service) expects this checkout at `~/projects/emberfall` and binds to the network. It runs Compose in the foreground and restarts it after a failure.
+
+```sh
+cd ~/projects/emberfall
+docker compose build
+mkdir -p ~/.config/systemd/user
+ln -s "$PWD/deploy/emberfall.service" ~/.config/systemd/user/emberfall.service
+systemctl --user daemon-reload
+systemctl --user enable --now emberfall.service
+systemctl --user status emberfall.service
+```
+
+After pulling an update, run `docker compose build && systemctl --user restart emberfall.service`. For logs use `journalctl --user -u emberfall.service`. Stop it with `systemctl --user stop emberfall.service`, or disable it with `systemctl --user disable --now emberfall.service`. The host needs Docker access for the service account and user lingering for startup before login.
+
+[Third-party notices](public/THIRD_PARTY_NOTICES.txt)
