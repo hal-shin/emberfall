@@ -296,6 +296,45 @@ test('white, pink, and brown noise have progressively more low-frequency energy'
   assert(ratios[2] > 0.7 && ratios[2] > 1.55 * ratios[1], JSON.stringify(ratios))
 })
 
+// The first difference emphasizes fast changes. Compare 10 ms windows so
+// an occasional dry crack can still stand out above a quiet fire.
+function texture(name, rate, seed) {
+  const e = engineWith({ [name]: 1 }, seed, rate)
+  render(e, rate)
+  const [samples] = render(e, 12 * rate)
+  const size = rate / 100
+  const windows = []
+  let changes = 0
+  let previous = samples[0]
+  for (let i = 0; i < samples.length; i += size) {
+    let energy = 0
+    for (let n = i; n < i + size; n++) {
+      energy += (samples[n] - previous) ** 2
+      previous = samples[n]
+    }
+    windows.push(Math.sqrt(energy / size))
+    changes += energy
+  }
+  windows.sort((a, b) => a - b)
+  const at = (p) => windows[Math.floor(p * windows.length)]
+  return {
+    brightness: Math.sqrt(changes / samples.length) / rms(samples),
+    burst: at(0.99) / at(0.5),
+    peak: at(0.999) / at(0.5),
+  }
+}
+
+test('brown noise stays deep and even while fire has distinct, intermittent crackles', () => {
+  for (const rate of [44100, 48000]) {
+    for (const seed of ['quiet', 'listening', 'hearth-listening']) {
+      const noise = texture('brown', rate, seed)
+      assert(noise.brightness < 0.04 && noise.peak < 2, JSON.stringify(noise))
+      const fire = texture('fire', rate, seed)
+      assert(fire.brightness < 0.16 && fire.burst > 2.4, JSON.stringify(fire))
+    }
+  }
+})
+
 test('full mixes sustain real-time processing with headroom at context sample rates', () => {
   for (const rate of [8000, 16000, 22050, 32000, 44100, 48000, 88200, 96000, 192000]) {
     const e = engineWith(ALL, 'rate-test', rate)

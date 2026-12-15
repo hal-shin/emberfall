@@ -187,56 +187,198 @@ class Reflections {
   }
 }
 
+// A two-pole low pass keeps energy outside a source's audible range from
+// leaking through the wide skirts of a single resonator.
+class LowPass {
+  constructor(hz, rate, q = 0.68) {
+    const omega = TAU * Math.min(hz / rate, 0.43)
+    const cos = Math.cos(omega)
+    const alpha = Math.sin(omega) / (2 * q)
+    this.gain = ((1 - cos) * 0.5) / (1 + alpha)
+    this.feedback1 = (2 * cos) / (1 + alpha)
+    this.feedback2 = (alpha - 1) / (1 + alpha)
+    this.z1 = this.z2 = 0
+  }
+
+  next(input) {
+    const x = this.gain * input
+    const y = x + this.z1
+    this.z1 = x + x + this.z2 + this.feedback1 * y
+    this.z2 = x + this.feedback2 * y
+    return y
+  }
+}
+
+// Reflections arrive at different times from each side. Scatter their energy
+// between paths on each bounce and absorb treble faster than low frequencies.
+class Space {
+  constructor(rate, scale, feedback, cutoff) {
+    const path = (seconds) => new Float32Array(Math.max(2, Math.round(seconds * scale * rate)))
+    this.a = path(0.0113)
+    this.b = path(0.0179)
+    this.c = path(0.0233)
+    this.d = path(0.0317)
+    this.ia = this.ib = this.ic = this.id = 0
+    this.ta = this.tb = this.tc = this.td = 0
+    this.feedback = feedback
+    this.damp = poleAmount(cutoff, rate)
+    this.side = 0
+  }
+
+  next(input) {
+    const k = this.damp
+    const a = (this.ta += k * (this.a[this.ia] - this.ta))
+    const b = (this.tb += k * (this.b[this.ib] - this.tb))
+    const c = (this.tc += k * (this.c[this.ic] - this.tc))
+    const d = (this.td += k * (this.d[this.id] - this.td))
+    const common = (a + b + c + d) * 0.5
+    this.a[this.ia] = input + this.feedback * (common - a)
+    this.b[this.ib] = input + this.feedback * (common - b)
+    this.c[this.ic] = -input + this.feedback * (common - c)
+    this.d[this.id] = input + this.feedback * (common - d)
+    if (++this.ia === this.a.length) this.ia = 0
+    if (++this.ib === this.b.length) this.ib = 0
+    if (++this.ic === this.c.length) this.ic = 0
+    if (++this.id === this.d.length) this.id = 0
+    this.side = 0.5 * (a - b - c + d)
+    return 0.5 * (a + b - c - d)
+  }
+}
+
+// One patch of burning wood. Splinters release a cluster of pressure
+// impulses, with short noisy tails in the grain and a lower knock in the
+// log. No pitch oscillator or pitch envelope is involved in a crack.
+class Kindling {
+  constructor(voice, color) {
+    this.rate = voice.rate
+    this.grain = new Band(2270 * color, 0.8, voice.rate)
+    this.bark = new Band(830 * color, 0.93, voice.rate)
+    this.wood = new Band(260 * color, 0.68, voice.rate)
+    this.edge = new LowPass(6700 * color, voice.rate)
+    this.wait = voice.seconds(0.03, 0.37)
+    this.crack = this.flake = this.fragments = 0
+    this.activity = 0.5
+    this.coal = new Band(3680 * color, 0.68, voice.rate)
+    this.cinder = 0
+    this.grit = 0
+    this.lull = voice.between(0.35, 0.98)
+    this.sparkle = this.lull
+    this.inertia = 1 - decay(0.23, this.rate)
+    this.turn = 0
+    this.fade = decay(0.012, voice.rate)
+    this.quick = decay(0.0021, voice.rate)
+    this.period = 0
+    this.force = 0
+  }
+
+  stoke(voice) {
+    this.wait = voice.seconds(0.004, 0.052)
+    this.fragments = 0
+    this.force = 1
+    this.turn = voice.seconds(0.52, 1.38)
+    this.lull = 1.0
+  }
+
+  next(voice, heat) {
+    let impulse = 0
+    if (--this.turn <= 0) {
+      this.turn = voice.seconds(0.31, 3.1)
+      this.lull = 0.068 + 0.932 * voice.random() ** 1.65
+    }
+    this.sparkle += this.inertia * (this.lull - this.sparkle)
+    if (--this.period <= 0) {
+      this.period = voice.seconds(0.35, 2.3)
+      this.activity = 0.32 + 1.3 * voice.random() ** 2
+    }
+    if (--this.wait <= 0) {
+      if (!this.fragments) {
+        // A larger split leaves a trail of smaller ones nearby.
+        const size = this.force || voice.random() ** 4
+        this.force = 0
+        this.fragments =
+          voice.random() < 0.24 + size * 0.5 ? Math.ceil(voice.between(1, 5 + size * 6)) : 0
+        this.mass = (0.088 + 0.7 * size) * heat
+        this.fade = decay(voice.between(0.0028, 0.01) * (0.64 + size), this.rate)
+      } else {
+        this.mass *= voice.between(0.28, 0.81)
+        this.fragments--
+      }
+      this.wait = this.fragments
+        ? voice.seconds(0.001, 0.009) + Math.round(voice.random() ** 3 * 0.096 * this.rate)
+        : voice.seconds(0.018, 0.36) / (this.activity * heat)
+      impulse = (voice.random() < 0.5 ? -1 : 1) * this.mass
+      this.crack = Math.max(this.crack, this.mass)
+      this.flake = this.mass
+    }
+    // Very small pockets fracture much more frequently than whole logs.
+    // Separate their timing from the louder splits and vary the density.
+    if (--this.cinder <= 0) {
+      this.cinder = voice.seconds(0.0002, 0.017) / ((0.52 + 0.82 * this.sparkle) * heat)
+      this.grit = voice.noise() * (0.018 + 0.29 * voice.random() ** 3) * (0.25 + this.sparkle)
+    }
+    this.grit *= this.quick
+    this.crack *= this.fade
+    this.flake *= this.quick
+    const splinters = this.crack * voice.noise()
+    const burst = impulse * (this.rate / 44100)
+    const sharp = this.grain.next(burst * 0.88 + splinters * 0.45)
+    const shell = this.bark.next(burst * 0.93 + splinters * 0.52)
+    const body = this.wood.next(burst * 0.97 + splinters * 0.5)
+    const sparks = this.coal.next(this.grit * voice.noise() + this.flake * 0.4 * voice.noise())
+    return this.edge.next(sharp + shell + body + sparks)
+  }
+}
+
 class Fire extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.body = new Band(125, 0.75, rate)
-    this.coals = new Band(490, 0.7, rate)
-    this.embers = new Band(1700, 0.68, rate)
-    this.sides = new Band(850, 0.78, rate)
-    this.flutter = new Pole(2.4, rate)
-    this.grain = new Pole(38, rate)
-    this.pops = new Particles(this, 10)
-    this.event = { attack: 0.00065 }
-    this.wait = this.seconds(0.09, 0.28)
-    this.cluster = 0
+    this.base = new Band(92, 0.63, rate)
+    this.draft = new LowPass(174, rate)
+    this.hollow = new Band(275, 0.85, rate)
+    this.heat = new LowPass(760, rate)
+    this.flue = new LowPass(420, rate)
+    this.sideAir = new Band(230, 0.61, rate)
+    this.air = new LowPass(2120, rate)
+    this.flicker = new Pole(5, rate)
+    this.eddy = new Pole(27, rate)
+    this.left = new Kindling(this, 0.79)
+    this.right = new Kindling(this, 1.23)
+    this.stone = new Space(rate, 0.5, 0.41, 4150)
+    this.current = this.goal = 0.78
+    this.drift = 1 - decay(0.38, rate)
+    this.wait = this.boost = 0
+    this.release = decay(1.28, rate)
   }
 
   cue() {
-    this.cluster = 6 + Math.floor(this.random() * 5)
-    this.wait = this.seconds(0.004, 0.026)
+    this.left.stoke(this)
+    this.right.stoke(this)
+    this.boost = 1
   }
 
   next(weather) {
-    const noise = this.noise()
-    const gust = 0.76 + 0.12 * Math.sin(this.breath) + 1.8 * this.flutter.next(noise)
-    this.breath = wrap(this.breath + (0.75 + 0.75 * weather.wind) / this.rate)
-    const coal = this.coals.next(noise)
-    const fizz = this.embers.next(noise)
-    const grain = 1 + 2.4 * this.grain.next(noise)
-    const size = 0.84 + 0.32 * weather.intensity
     if (--this.wait <= 0) {
-      const snap = this.random() < (this.cluster > 5 ? 0.48 : 0.15)
-      const event = this.event
-      event.frequency = snap ? this.between(480, 1460) : this.between(850, 2950)
-      event.length = snap ? this.between(0.016, 0.041) : this.between(0.0025, 0.01)
-      event.amplitude = (snap ? this.between(0.17, 0.43) : this.between(0.028, 0.15)) * size
-      event.pan = this.between(-0.62, 0.62)
-      event.rasp = snap ? 1.16 : 1.45
-      event.glide = this.between(0.22, 0.75)
-      this.pops.strike(event)
-      if (!this.cluster && this.random() < 0.25) this.cluster = 2 + Math.floor(this.random() * 4)
-      this.wait =
-        (this.cluster ? this.seconds(0.013, 0.077) : this.seconds(0.045, 0.29)) /
-        (0.78 + 0.44 * weather.detail)
-      if (this.cluster) this.cluster--
+      this.goal = this.between(0.38, 1.02)
+      this.wait = this.seconds(0.17, 1.92)
     }
-    const pop = this.pops.next(fizz * 2.1)
-    this.side = gust * this.sides.next(this.noise()) * 0.26 + this.pops.side
-    return size * gust * (1.44 * this.body.next(noise) + 0.77 * coal + 0.27 * fizz * grain) + pop
+    this.current += this.drift * (this.goal - this.current)
+    this.boost *= this.release
+    const fuel = 0.74 + 0.47 * weather.intensity + 0.28 * this.boost
+    const gust = this.current + 6.1 * this.flicker.next(this.noise())
+    const flutter = Math.max(0, gust + 6 * this.eddy.next(this.noise()))
+    const roar = this.draft.next(this.base.next(this.noise()))
+    const air = this.heat.next(this.hollow.next(this.noise()))
+    const bed = fuel * (roar * (0.88 + 0.69 * gust) + air * (0.27 + 0.47 * flutter))
+    const airSide = this.flue.next(this.sideAir.next(this.noise())) * (0.11 + 0.19 * flutter)
+    const flame = this.air.next(this.noise()) * (0.017 + 0.063 * flutter * flutter)
+    const activity = (0.76 + weather.detail * 0.31 + 0.17 * this.current) * (1 + 0.19 * this.boost)
+    const l = this.left.next(this, activity)
+    const r = this.right.next(this, activity)
+    const crack = (l + r) * 0.84
+    const reflection = this.stone.next(crack + flame + bed * 0.47)
+    this.side = airSide + (l - r) * 0.44 + this.stone.side * 0.26 + flame * 0.28
+    return bed + flame + crack + 0.14 * reflection
   }
-
-  breath = 0
 }
 
 class Rain extends Voice {
@@ -821,45 +963,66 @@ class Drone extends Voice {
   }
 }
 
+// Integrate independent samples for the low, steady sound of brown noise.
+// A small leak prevents drift. Very low bass and the residual top octave
+// are rolled off so it stays smooth on both small speakers and headphones.
 class NoiseColor {
   constructor(rate, color) {
-    this.high = new Pole(color === 'brown' ? 23 : 28, rate)
-    this.low = new Pole(color === 'brown' ? 56 : 14800, rate)
-    this.bands = color === 'pink' ? [39, 142, 530, 1930, 7310].map((hz) => new Pole(hz, rate)) : []
     this.color = color
+    this.dc = new Pole(color === 'brown' ? 18 : 24, rate)
+    if (color === 'brown') {
+      this.integrator = new Pole(31, rate)
+      this.soft = new LowPass(1150, rate, 0.57)
+      this.air = new Pole(480, rate)
+    } else if (color === 'pink') {
+      this.bands = [32, 122, 475, 1840, 7190].map((hz) => new Pole(hz, rate))
+      this.air = new Pole(9900, rate)
+    } else {
+      this.air = new LowPass(16200, rate)
+    }
   }
 
   next(noise) {
+    if (this.color === 'brown') {
+      const brown = this.dc.high(this.integrator.next(noise))
+      const body = this.soft.next(brown)
+      return 0.34 * body + 0.66 * this.air.next(body)
+    }
     if (this.color === 'pink') {
-      const bands = this.bands
-      return this.high.high(
-        2.35 * bands[0].next(noise) +
-          1.45 * bands[1].next(noise) +
-          0.78 * bands[2].next(noise) +
-          0.4 * bands[3].next(noise) +
-          0.24 * bands[4].next(noise) +
-          0.13 * this.low.next(noise),
+      const b = this.bands
+      return this.dc.high(
+        this.air.next(
+          3.16 * b[0].next(noise) +
+            1.64 * b[1].next(noise) +
+            0.84 * b[2].next(noise) +
+            0.41 * b[3].next(noise) +
+            0.21 * b[4].next(noise) +
+            0.13 * noise,
+        ),
       )
     }
-    return this.high.high(this.low.next(noise))
+    return this.dc.high(this.air.next(noise))
   }
 }
 
 class NoiseLayer extends Voice {
   constructor(rate, seed, name) {
     super(rate, seed)
+    // Above 38 kHz the white spectrum is limited by the listening filter.
+    // Below that the output rate sets the bandwidth, so keep its RMS level.
+    if (name === 'white') this.noiseLevel = Math.sqrt(Math.max(rate, 38000) / 44100)
     this.middle = new NoiseColor(rate, name)
     this.width = new NoiseColor(rate, name)
+    this.spread = name === 'brown' ? 0.43 : 0.67
   }
 
   next(weather) {
-    // Rotate two independent sources with the model's breeze. The channels
-    // change continuously without turning a steady noise bed into a swell.
+    // Rotate independent fields rather than modulating the volume or pitch.
     const a = this.middle.next(this.noise())
     const b = this.width.next(this.noise())
-    const sin = (weather.wind - 0.5) * 0.42 + (weather.detail - 0.5) * 0.12
+    const sin = (weather.wind - 0.5) * 0.18 + (weather.detail - 0.5) * 0.07
     const cos = Math.sqrt(1 - sin * sin)
-    this.side = 0.65 * (b * cos + a * sin)
+    this.side = this.spread * (b * cos + a * sin)
     return a * cos - b * sin
   }
 }
@@ -882,7 +1045,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [0.58, 0.51, 1.01, 0.43, 0.42, 0.49, 0.37, 0.47, 0.79, 0.79, 0.94, 0.158, 0.212, 2.45]
+const GAINS = [1.065, 0.51, 1.01, 0.43, 0.42, 0.49, 0.37, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
