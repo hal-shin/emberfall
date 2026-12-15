@@ -1,0 +1,6 @@
+name: emberfall
+services:
+  player:
+    build: .
+    ports:
+      - "${EMBERFALL_BIND:-127.0.0.1}:${EMBERFALL_PORT:-4187}:80"
