@@ -20,10 +20,10 @@ import {
   Wind,
   type LucideIcon,
 } from 'lucide-react'
-import { defaults, activeMix, get, maxLayers, updateMix, usePlayer, type Layer } from '../state.ts'
+import { defaults, activeMix, get, maxLayers, set, updateMix, usePlayer, type Layer } from '../state.ts'
 import { soundIds, sounds, type SoundId } from '../catalog.ts'
 import { previewEdit, setVolume } from '../player.ts'
-import { Fader, IconButton, MuteButton, Speaker } from './primitives.tsx'
+import { Fader, IconButton, MuteButton, Speaker, Switch } from './primitives.tsx'
 import { SaveMix } from './Saved.tsx'
 
 const soundIcons: Record<SoundId, LucideIcon> = {
@@ -187,6 +187,17 @@ export function Mixer() {
           </button>
         </div>
       )}
+      <div className="shared-sounds">
+        <span>Keep sounds across scenes</span>
+        <Switch
+          label="Keep sounds across scenes"
+          checked={!!state.sharedLayers}
+          onChange={(enabled) => {
+            setRemoved(undefined)
+            set({ sharedLayers: enabled ? layers : null })
+          }}
+        />
+      </div>
       <div className="panel-actions">
         {layers.length < maxLayers ? (
           <button className="text-link accent" onClick={() => setPick(layers.length)}>

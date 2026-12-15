@@ -156,5 +156,8 @@ export class Sound {
     this.context = undefined
     this.source = undefined
     this.voices = undefined
+    this.volume = undefined
+    this.transport = undefined
+    this.sleep = undefined
   }
 }

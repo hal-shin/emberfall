@@ -161,8 +161,12 @@ function Transport() {
         ) : (
           <Play fill="currentColor" size={25} strokeWidth={1.7} className="triangle" />
         )}
+        {mode === 'preview' && (
+          <span className="start-hint" aria-hidden="true">
+            {label}
+          </span>
+        )}
       </IconButton>
-      {mode === 'preview' && <span className="start-hint">{label}</span>}
       <IconButton className="skip" label="Next scene" onClick={() => step(1)}>
         <SkipForward fill="currentColor" size={23} />
       </IconButton>

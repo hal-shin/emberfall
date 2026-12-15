@@ -581,3 +581,59 @@ test('the hosted player offers a portable file that works without the server', a
   await button(page, 'Tokyo Rain').click()
   await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
 })
+
+test('keep sounds across scenes preserves the previous local mixes', async ({ page }) => {
+  await open(page)
+  const carry = page.getByRole('switch', { name: 'Keep sounds across scenes' })
+  await button(page, 'Sound mixer').click()
+  await button(page, 'Replace Crackling fire').click()
+  await button(page, 'White noise').click()
+  await carry.click()
+  await closePanel(page)
+  await button(page, 'Tokyo Rain').click()
+  await button(page, 'Sound mixer').click()
+  await expect(carry).toBeChecked()
+  await expect(button(page, 'Replace White noise')).toBeVisible()
+  await page.getByRole('slider', { name: 'White noise volume' }).press('ArrowLeft')
+  await closePanel(page)
+  await button(page, 'Visual style').click()
+  await page.getByRole('slider', { name: 'Rainfall' }).press('ArrowLeft')
+  await closePanel(page)
+  await page.reload()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await button(page, 'Sound mixer').click()
+  await expect(carry).toBeChecked()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('84')
+  await carry.click()
+  await expect(button(page, 'Replace City traffic')).toBeVisible()
+  await expect(button(page, 'Replace White noise')).toHaveCount(0)
+  await closePanel(page)
+  await button(page, 'Lakeside Fire').click()
+  await button(page, 'Sound mixer').click()
+  await expect(carry).not.toBeChecked()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('85')
+})
+
+test('sound startup can be retried while the world keeps moving', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.addInitScript(() => {
+    const Ctx = window.AudioContext
+    let blocked = true
+    window.AudioContext = new Proxy(Ctx, {
+      construct(target, args) {
+        if (blocked) {
+          blocked = false
+          throw Error('Output temporarily unavailable')
+        }
+        return Reflect.construct(target, args)
+      },
+    })
+  })
+  await open(page)
+  await page.locator('.start-hint').click()
+  await expect(page.getByRole('status')).toContainText('Sound unavailable')
+  const prior = await frame(page)
+  await expect.poll(async () => (await frame(page)).hash).not.toBe(prior.hash)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+})

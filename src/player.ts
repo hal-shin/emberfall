@@ -14,8 +14,9 @@ import {
 
 function onAudioError() {
   audio.dispose()
-  set({ mode: 'paused' })
-  notify('Audio stopped. Press play to try again.')
+  if (get().mode !== 'playing') return
+  set({ mode: 'preview', hidden: false })
+  notify('Sound unavailable. Press play to try again.')
 }
 export const audio = new Sound(onAudioError)
 
@@ -30,8 +31,15 @@ export function togglePanel(panel: Panel) {
   set({ panel: get().panel === panel ? null : panel, hidden: false })
 }
 export function activate(scene: SceneId, preset?: Preset) {
-  const { mode, mixes } = get()
-  set({ scene, ...(preset && { style: preset.style, mixes: { ...mixes, [scene]: preset.recipe } }) })
+  const { mode, mixes, sharedLayers } = get()
+  set({
+    scene,
+    ...(preset && {
+      style: preset.style,
+      mixes: { ...mixes, [scene]: preset.recipe },
+      sharedLayers: sharedLayers ? preset.recipe.layers : null,
+    }),
+  })
   if (mode === 'preview' || mode === 'asleep') play()
 }
 
@@ -76,7 +84,10 @@ export function setSleep(minutes: number) {
 function updateMedia() {
   if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return
   const { scene, mode, style } = get()
-  if (mode === 'preview') return
+  if (mode === 'preview') {
+    navigator.mediaSession.playbackState = 'none'
+    return
+  }
   navigator.mediaSession.playbackState = mode === 'playing' ? 'playing' : 'paused'
   navigator.mediaSession.metadata = new MediaMetadata({
     title: sceneById(scene).name,
@@ -142,7 +153,11 @@ export function mountPlayer() {
       } else audio.pause()
     }
     if (state.mode !== 'playing') return
-    if (changedScene || prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers)
+    if (
+      changedScene ||
+      prev.sharedLayers !== state.sharedLayers ||
+      prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers
+    )
       audio.mix(activeMix(state).layers)
     if (prev.volume !== state.volume || prev.muted !== state.muted)
       audio.setVolume(state.volume, state.muted)

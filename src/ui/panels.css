@@ -561,7 +561,7 @@ h3,
     bottom: 0;
     border-radius: 23px 23px 0 0;
     border-width: 1px 0 0;
-    max-height: min(78dvh, 690px);
+    max-height: min(100dvh - max(64px, env(safe-area-inset-top)), 690px);
     width: 100%;
     animation: sheet-in 0.26s var(--ease);
   }
@@ -584,9 +584,12 @@ h3,
     padding-bottom: max(21px, env(safe-area-inset-bottom));
   }
   .layer {
-    grid-template-columns: 135px minmax(72px, 1fr) 40px 40px;
+    grid-template-columns: 146px minmax(72px, 1fr) 40px 40px;
     gap: 4px;
     min-height: 52px;
+  }
+  .layer-name {
+    gap: 6px;
   }
   .layer .icon-button {
     width: 40px;
@@ -691,4 +694,29 @@ h3,
 }
 .scene-tip {
   padding-top: 4px;
+}
+
+.shared-sounds {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 8px 0;
+  min-height: 35px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.shared-sounds + .panel-actions {
+  margin-top: 10px;
+}
+@media (max-height: 800px) and (min-aspect-ratio: 1/1) {
+  .panel-mix .panel-actions {
+    padding-top: 10px;
+  }
+  .panel-mix .master-row {
+    padding-bottom: 10px;
+    margin-bottom: 9px;
+  }
+  .panel-mix .layer {
+    min-height: 41px;
+  }
 }

@@ -298,6 +298,7 @@ h1 {
   padding: 0 18px;
 }
 .play {
+  position: relative;
   background: var(--cream);
   color: #181b22;
   width: var(--play);

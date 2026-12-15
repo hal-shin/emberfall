@@ -26,6 +26,7 @@ type Settings = {
   scene: SceneId
   style: Style
   mixes: Partial<Record<SceneId, Recipe>>
+  sharedLayers: Layer[] | null
   favorites: SceneId[]
   presets: Preset[]
   volume: number
@@ -48,6 +49,7 @@ const initial: Settings = {
   scene: 'alpine',
   style: 'natural',
   mixes: {},
+  sharedLayers: null,
   favorites: [],
   presets: [],
   volume: 0.56,
@@ -85,6 +87,8 @@ export function parseSettings(json: string | null): Settings {
     const result: Settings = { ...initial, mixes: {}, presets: [] }
     if (sceneIds.includes(raw.scene as SceneId)) result.scene = raw.scene as SceneId
     if (styleIds.includes(raw.style as Style)) result.style = raw.style as Style
+    const sharedRecipe = validRecipe({ layers: raw.sharedLayers })
+    if (sharedRecipe) result.sharedLayers = sharedRecipe.layers
     if (isObject(raw.mixes)) {
       for (const key of sceneIds) {
         const recipe = validRecipe(raw.mixes[key])
@@ -143,10 +147,28 @@ export const usePlayer = create<Settings & Session>(() => ({
 }))
 export const get = usePlayer.getState
 export const set = usePlayer.setState
-export const activeMix = (state: Settings) => state.mixes[state.scene] ?? defaults(state.scene)
+const recipes = Object.fromEntries(sceneIds.map((id) => [id, defaults(id)])) as Record<SceneId, Recipe>
+export const sceneMix = (state: Settings) => state.mixes[state.scene] ?? recipes[state.scene]
+export function activeMix(state: Settings) {
+  const local = sceneMix(state)
+  return state.sharedLayers ? { ...local, layers: state.sharedLayers } : local
+}
+
+// Keep local sound recipes intact when the listener carries a common mix
+// through the gallery. Visual settings always belong to their own scene.
 export function updateMix(patch: Partial<Recipe>) {
   const state = get()
-  set({ mixes: { ...state.mixes, [state.scene]: { ...activeMix(state), ...patch } } })
+  if (state.sharedLayers && patch.layers) {
+    const { layers, ...visuals } = patch
+    set({
+      sharedLayers: layers,
+      ...(Object.keys(visuals).length && {
+        mixes: { ...state.mixes, [state.scene]: { ...sceneMix(state), ...visuals } },
+      }),
+    })
+    return
+  }
+  set({ mixes: { ...state.mixes, [state.scene]: { ...sceneMix(state), ...patch } } })
 }
 
 export function persistSettings() {

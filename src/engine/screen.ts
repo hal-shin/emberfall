@@ -1,5 +1,5 @@
 import { backdrop, sceneById, type Style } from '../catalog.ts'
-import { activeMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
+import { sceneMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
 import { audio } from '../player.ts'
 import { makeSoftware } from './fallback.ts'
 import { makeWebGL, type Painter, type View } from './gl.ts'
@@ -207,9 +207,9 @@ export function mountScreen(stage: HTMLElement) {
         resize()
       }
     }
-    const recipe = activeMix(state)
+    const recipe = sceneMix(state)
     const sleep = sleepProgress(state.timer, state.burnDown, Date.now())
-    current.motion = reduced.matches ? 0.24 : 1
+    current.motion = (reduced.matches ? 0.24 : 1) * (0.48 + 0.52 * sleep.effect)
     current.power = recipe.strength * sleep.effect
     current.brightness = recipe.brightness * sleep.light
     const dt = playing ? Math.min(0.135, elapsed * 0.001) : 0
