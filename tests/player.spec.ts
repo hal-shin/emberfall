@@ -302,6 +302,43 @@ test('Pixel art keeps a crisp integer grid and remembers its size for each scene
   await expect(button(page, 'Chunky')).toHaveCount(0)
 })
 
+test('Tokyo Tower stays sharp in the composited 2000 × 1255 picture', async ({ page }) => {
+  await page.setViewportSize({ width: 2000, height: 1255 })
+  await page.goto(url + '#tokyo/pixel', { waitUntil: 'domcontentloaded' })
+  await expect(stage(page)).toHaveAttribute('data-style', 'pixel')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await page.keyboard.press('h')
+  await expect(page.locator('.controls')).toHaveCSS('opacity', '0')
+
+  // The canvas itself can be sharp while the browser blurs it during display.
+  // Sample a screenshot, with the crop aligned to the 2 × 2 Fine grid.
+  const image = await page.screenshot({ clip: { x: 1084, y: 234, width: 350, height: 316 } })
+  const details = await page.evaluate(async (png) => {
+    const picture = new Image()
+    picture.src = 'data:image/png;base64,' + png
+    await picture.decode()
+    const canvas = document.createElement('canvas')
+    const w = (canvas.width = picture.naturalWidth)
+    const h = (canvas.height = picture.naturalHeight)
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(picture, 0, 0)
+    const rgb = new Uint32Array(ctx.getImageData(0, 0, w, h).data.buffer)
+    let splitCells = 0
+    let edges = 0
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        const i = y * w + x
+        const c = rgb[i]
+        if (rgb[i + 1] !== c || rgb[i + w] !== c || rgb[i + w + 1] !== c) splitCells++
+        if (x && rgb[i - 1] !== c) edges++
+      }
+    }
+    return { splitCells, edgeFraction: edges / ((w / 2 - 1) * (h / 2)) }
+  }, image.toString('base64'))
+  expect(details.splitCells).toBe(0)
+  expect(details.edgeFraction).toBeGreaterThan(0.55)
+})
+
 test('the style gallery previews this scene and accepts a TV remote without changing the mix', async ({
   page,
 }) => {
