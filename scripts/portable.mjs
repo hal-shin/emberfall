@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { extname, join } from 'node:path'
 
 const root = process.argv[2] ?? '.work/dist'
-const output = '.work/Emberfall.html'
+const output = join(root, 'Emberfall.html')
 const mime = {
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
@@ -50,7 +50,15 @@ const html = readFileSync(join(root, 'index.html'), 'utf8')
 const js = /<script type="module"[^>]* src="([^"]+)"><\/script>/
 const css = /<link rel="stylesheet"[^>]* href="([^"]+)"[^>]*>/
 if (!js.test(html) || !css.test(html)) throw Error('Expected one Vite module and stylesheet')
+const notices = readFileSync(join(root, 'THIRD_PARTY_NOTICES.txt'), 'utf8')
 const bundle = html
+  .replace(
+    '</body>',
+    () =>
+      '<template id="notices">' +
+      notices.replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
+      '</template></body>',
+  )
   .replace('/ember.svg', () => dataUri('/ember.svg'))
   .replace(css, (_, path) => {
     const stylesheet = readFileSync(join(root, path), 'utf8').replace(

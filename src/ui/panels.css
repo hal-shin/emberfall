@@ -681,3 +681,14 @@ h3,
   font-size: 14px;
   gap: 8px;
 }
+
+.offline-download {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  border-radius: 9px;
+}
+.scene-tip {
+  padding-top: 4px;
+}

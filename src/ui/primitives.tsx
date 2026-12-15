@@ -61,16 +61,19 @@ export function MuteButton() {
 export function Switch({
   label,
   checked,
+  disabled,
   onChange,
 }: {
   label: string
   checked: boolean
+  disabled?: boolean
   onChange: (v: boolean) => void
 }) {
   return (
     <button
       type="button"
       role="switch"
+      disabled={disabled}
       className="toggle"
       aria-checked={checked}
       aria-label={label}

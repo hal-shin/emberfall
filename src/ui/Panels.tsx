@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
+import { Check, ChevronDown, Download, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
 import { sceneById, styleIds, styles, thumbnail } from '../catalog.ts'
 import { activeMix, defaults, get, set, updateMix, usePlayer, type Panel } from '../state.ts'
 import { setSleep } from '../player.ts'
@@ -85,6 +85,7 @@ function TimerPanel() {
   const { timer, burnDown, keepAwake } = usePlayer()
   const [custom, change] = useState('')
   const minutes = Number(custom)
+  const canStayAwake = 'wakeLock' in navigator
   return (
     <>
       {timer ? (
@@ -153,11 +154,16 @@ function TimerPanel() {
       <div className="setting">
         <div>
           <strong>Keep screen awake</strong>
-          <p>During playback on supported devices.</p>
+          <p>
+            {canStayAwake
+              ? 'During playback, when the device allows it.'
+              : 'Unavailable here. Check your device’s sleep settings.'}
+          </p>
         </div>
         <Switch
           label="Keep screen awake"
-          checked={keepAwake}
+          disabled={!canStayAwake}
+          checked={canStayAwake && keepAwake}
           onChange={(value) => set({ keepAwake: value })}
         />
       </div>
@@ -182,6 +188,15 @@ function Help() {
           )}
         </div>
       </div>
+      {import.meta.env.PROD && !window.emberfallAsset && (
+        <a
+          className="text-link accent offline-download"
+          href="/Emberfall.html"
+          download="Emberfall.html"
+        >
+          <Download size={16} /> Download for offline use
+        </a>
+      )}
       <div className="rule" />
       <h3>Keyboard shortcuts</h3>
       <dl className="keys">
@@ -245,7 +260,7 @@ export function PanelView({ panel }: { panel: Panel }) {
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),select,[tabindex="0"]',
+          'button:not(:disabled),input:not(:disabled),select,a[href],[tabindex="0"]',
         )
         const first = nodes[0],
           last = nodes[nodes.length - 1]

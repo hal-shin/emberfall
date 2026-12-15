@@ -26,6 +26,13 @@ const url = process.env.EMBERFALL_URL || '/'
 test.beforeEach(async ({ page }) => {
   const messages: string[] = []
   errors.set(page, messages)
+  if (url.startsWith('file:')) {
+    await page.context().setOffline(true)
+    page.on('request', (request) => {
+      if (/^https?:/.test(request.url()))
+        messages.push('Network request from offline file: ' + request.url())
+    })
+  }
   page.on('pageerror', (error) => messages.push(error.message))
   page.on('response', (res) => {
     if (res.status() >= 400) messages.push(res.status() + ' ' + res.url())
@@ -490,5 +497,87 @@ test('scene rotation waits for a panel to close and sleep takes precedence', asy
   await button(page, '15 min').click()
   await page.evaluate(() => (window.offset += 910000))
   await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+})
+
+if (process.env.EMBERFALL_SOAK) {
+  test('unattended playback keeps drawing fresh frames and rotates after five minutes', async ({
+    page,
+  }) => {
+    test.setTimeout(344000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await open(page)
+    await button(page, 'Play with sound').click()
+    await audible(page)
+    await button(page, 'Visual style').click()
+    await page.getByLabel('Change scene').selectOption('5')
+    const start = Date.now()
+    await closePanel(page)
+    await expect(page.locator('.controls')).toHaveAttribute('inert', '', { timeout: 9500 })
+    const samples = new Set<number>()
+    let minimum = Infinity
+    let maximum = 0
+    while (Date.now() - start < 313000) {
+      const current = await frame(page)
+      expect(samples.has(current.hash)).toBe(false)
+      expect(current.energy).toBeGreaterThan(120000)
+      samples.add(current.hash)
+      const amplitude = await rms(page)
+      minimum = Math.min(minimum, amplitude)
+      maximum = Math.max(maximum, amplitude)
+      expect(amplitude).toBeGreaterThan(0.0004)
+      expect(amplitude).toBeLessThan(0.55)
+      const elapsedSeconds = (Date.now() - start) / 1000
+      if (elapsedSeconds < 299) await expect(stage(page)).toHaveAttribute('data-scene', 'alpine')
+      if (elapsedSeconds > 303) await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+      if (samples.size % 10 === 0) {
+        const stats = await page.evaluate(() => ({
+          elements: document.querySelectorAll('*').length,
+          canvases: document.querySelectorAll('canvas').length,
+          state: window.meter?.context.state,
+          resolution: [
+            document.querySelector('canvas')?.width,
+            document.querySelector('canvas')?.height,
+          ],
+          clock: window.meter?.context.currentTime,
+        }))
+        console.log(Math.round(elapsedSeconds), stats)
+        expect(stats.canvases).toBe(2)
+        expect(stats.elements).toBeLessThan(260)
+        expect(stats.state).toBe('running')
+      }
+      await page.waitForTimeout(3860)
+    }
+    await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+    await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+    console.log({ unique: samples.size, minimum, maximum })
+    expect(samples.size).toBeGreaterThan(65)
+  })
+}
+
+test('the hosted player offers a portable file that works without the server', async ({
+  page,
+}, testInfo) => {
+  await open(page)
+  await button(page, 'About Emberfall and keyboard shortcuts').click()
+  const link = page.getByRole('link', { name: 'Download for offline use' })
+  if (url.startsWith('file:')) {
+    await expect(link).toHaveCount(0)
+    return
+  }
+  await expect(link).toHaveAttribute('download', 'Emberfall.html')
+  const download = page.waitForEvent('download', { timeout: 20000 })
+  await link.click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('Emberfall.html')
+  const path = testInfo.outputPath('offline.html')
+  await file.saveAs(path)
+  await page.context().setOffline(true)
+  const { pathToFileURL } = await import('node:url')
+  await page.goto(pathToFileURL(path).href, { waitUntil: 'domcontentloaded' })
+  await expect(stage(page)).toHaveAttribute('aria-busy', 'false')
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  await button(page, 'Tokyo Rain').click()
   await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
 })
