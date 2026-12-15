@@ -335,12 +335,28 @@ test('brown noise stays deep and even while fire has distinct, intermittent crac
   }
 })
 
-test('rain, streams, surf, and wind keep the broadband hiss below the foreground', () => {
-  for (const id of ['rain', 'stream', 'waves', 'wind']) {
+test('outdoor scenes keep broadband hiss below the foreground', () => {
+  for (const id of ['rain', 'stream', 'waves', 'wind', 'city']) {
     const sound = texture(id, 48000, 'weather')
     assert(sound.brightness < 0.28, id + ' has too much steady treble')
     assert(sound.burst > 1.5, id + ' is missing foreground variations')
   }
+})
+
+test('the train follows the direction of the on-screen crossing in stereo', () => {
+  function crossing(direction) {
+    const city = engineWith({ city: 0.6 })
+    city.cue({ kind: 'train', duration: 8, direction })
+    const [left, right] = render(city, RATE * 8)
+    const balance = (start, end) => {
+      const level = (channel) => rms(channel.subarray(start * RATE, end * RATE))
+      return level(left) - level(right)
+    }
+    return [balance(1, 3.5), balance(4.5, 7)]
+  }
+  const [eastIn, eastOut] = crossing(1)
+  const [westIn, westOut] = crossing(-1)
+  assert(eastIn > westIn && eastOut < westOut)
 })
 
 test('full mixes sustain real-time processing with headroom at context sample rates', () => {

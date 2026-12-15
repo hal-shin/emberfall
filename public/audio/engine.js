@@ -745,20 +745,73 @@ class Stream extends Voice {
   }
 }
 
+// Each passing car has its own stretch of pavement, engine load and speed.
+// Angle drives both the stereo position and the small change in pitch as
+// the car approaches and recedes. Only near tires carry the sound of spray.
+class Car {
+  constructor(rate) {
+    this.position = 1
+    this.body = new Band(135, 1.1, rate)
+    this.rubber = new Band(690, 0.85, rate)
+    this.street = new LowPass(1480, rate)
+    this.puddle = new LowPass(2750, rate)
+  }
+
+  enter(city) {
+    this.position = 0
+    this.step = 1 / city.seconds(3.7, 8.4)
+    this.direction = city.random() < 0.5 ? -1 : 1
+    this.gain = city.between(0.49, 0.95)
+    this.weight = city.between(0.44, 0.93)
+    this.pitch = city.pitch(city.between(76, 124) - 43 * this.weight)
+    this.rattle = city.pitch(city.between(9, 17))
+    this.speed = city.between(0.023, 0.048)
+    this.phase = this.tread = 0
+    this.distance = city.between(3.8, 8.7)
+    this.splash = city.between(0.38, 0.69)
+    this.spray = 0.024 + 0.273 * city.random() ** 1.6
+    this.bump = city.between(17, 46)
+  }
+
+  next(noise) {
+    const x = (0.5 - this.position) * this.distance
+    const near = 1 / Math.sqrt(1 + x * x)
+    const angle = x * near
+    const level = this.gain * near * smooth(Math.min(1, (0.5 - Math.abs(this.position - 0.5)) * 7))
+    const engine =
+      Math.sin(this.phase) + 0.61 * Math.sin(this.phase * 2) + 0.38 * Math.sin(this.phase * 3)
+    const flutter = Math.sin(this.tread)
+    const pitch = 1 + this.speed * angle
+    const weight = this.weight * (this.body.next(noise) * 1.2 + 0.112 * engine * (1 + 0.07 * flutter))
+    const spray = 1 / (1 + ((this.position - this.splash) * this.bump) ** 2)
+    const tire =
+      this.street.next(this.rubber.next(noise)) *
+      (0.43 - 0.25 * this.weight + 0.16 * near + 0.025 * flutter)
+    const wet = this.puddle.next(noise) * spray * this.spray
+    this.phase = wrap(this.phase + this.pitch * pitch)
+    this.tread = wrap(this.tread + this.rattle * pitch)
+    this.pan = angle * this.direction * 0.82
+    this.position += this.step
+    return level * (weight + tire + wet)
+  }
+}
+
 class City extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.road = new Band(180, 0.75, rate)
-    this.haze = new Band(540, 0.62, rate)
-    this.alley = new Band(340, 0.69, rate)
-    this.tires = new Band(960, 0.72, rate)
-    this.motor = new Band(105, 1.05, rate)
-    this.breath = 0
-    this.wait = this.seconds(0.3, 1.1)
-    this.cars = Array.from({ length: 3 }, () => ({ position: 1 }))
+    this.road = new Band(114, 0.89, rate)
+    this.distance = new LowPass(315, rate)
+    this.haze = new Band(438, 0.9, rate)
+    this.alley = new LowPass(560, rate)
+    this.walls = new Space(rate, 1.45, 0.55, 1740)
+    this.wait = this.seconds(0.2, 1.65)
+    this.cars = Array.from({ length: 3 }, () => new Car(rate))
     this.train = 1
-    this.axle = new Band(675, 1.6, rate)
-    this.rail = new Band(82, 1.2, rate)
+    this.axle = new Band(675, 2.6, rate)
+    this.rail = new Band(86, 1.25, rate)
+    this.bridge = new Band(228, 1.5, rate)
+    this.iron = new LowPass(1960, rate)
+    this.platform = new LowPass(482, rate)
   }
 
   cue({ duration, direction }) {
@@ -767,77 +820,59 @@ class City extends Voice {
     this.trainStep = 1 / (Math.max(1, Math.min(duration, 60)) * this.rate)
     this.trainDirection = direction === -1 ? -1 : 1
     this.wheel = 0
-    this.whine = this.pitch(this.between(315, 427))
+    this.whine = this.pitch(this.between(222, 327))
+  }
+
+  crossing(noise) {
+    const pos = this.train
+    // The same six carriages and speed as the train on the viaduct. Each
+    // pair of wheels excites the rail and then the body of the bridge.
+    const atJoint = (1.51 * pos + 0.121 - 0.5) * 7.82
+    const fraction = atJoint - Math.floor(atJoint)
+    const t = fraction < 0.14 ? fraction + 0.14 : fraction - (fraction < 0.86 ? 0.14 : 0.86)
+    let click = 0
+    if (atJoint > 0.14 && atJoint < 6.14) {
+      click = (1 - Math.exp(-250 * t)) * Math.exp(-25 * t)
+    }
+    const rail = this.rail.next(noise)
+    const metal = this.iron.next(this.axle.next(noise))
+    const bridge = this.platform.next(this.bridge.next(noise))
+    const wheels = rail * 1.72 + (0.53 + 1.77 * click) * metal + (0.9 + 3.18 * click) * bridge
+    const brake = Math.sin(this.wheel) + 0.42 * Math.sin(this.wheel * 2)
+    this.wheel = wrap(this.wheel + this.whine * (1.022 - 0.044 * pos))
+    this.train += this.trainStep
+    return Math.sin(Math.PI * pos) ** 2 * (wheels + 0.043 * brake)
   }
 
   next(weather) {
-    const noise = this.noise()
-    const road = this.road.next(noise)
-    const haze = this.haze.next(noise)
-    const tires = this.tires.next(noise)
-    const motor = this.motor.next(noise)
     if (--this.wait <= 0) {
-      const car = this.cars.find((candidate) => candidate.position >= 1)
-      if (car) {
-        car.position = 0
-        car.step = 1 / this.seconds(3.5, 8.0)
-        car.direction = this.random() < 0.5 ? -1 : 1
-        car.gain = this.between(0.42, 1.1)
-        car.weight = this.between(0.29, 0.87)
-        car.pitch = this.pitch(this.between(68, 132))
-        car.rattle = this.pitch(this.between(13, 23))
-        car.phase = 0
-        car.rattlePhase = 0
+      for (let i = 0; i < this.cars.length; i++) {
+        if (this.cars[i].position >= 1) {
+          this.cars[i].enter(this)
+          break
+        }
       }
-      this.wait = this.seconds(1.9, 5.1) / (0.75 + 0.57 * weather.movement)
+      this.wait = this.seconds(1.4, 4.7) / (0.75 + 0.57 * weather.movement)
     }
     let traffic = 0
-    let passingSide = 0
+    let side = 0
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]
       if (car.position >= 1) continue
-      const pos = car.position
-      const near = Math.sin(Math.PI * pos) ** 2
-      const doppler = Math.tanh((0.47 - pos) * 8.0) * (0.085 + car.weight * 0.095)
-      const engine = Math.sin(car.phase) + 0.28 * Math.sin(car.phase * 2)
-      const flutter = 0.86 + 0.14 * Math.sin(car.rattlePhase)
-      const sample =
-        car.gain *
-        near *
-        (car.weight * (1.4 * motor + 0.073 * engine * flutter) +
-          (0.54 + 0.52 * near) * tires +
-          0.68 * road)
-      passingSide += sample * car.direction * (pos * 2 - 1) * 1.15
+      const sample = car.next(this.noise())
       traffic += sample
-      car.position += car.step
-      car.phase = wrap(car.phase + car.pitch * (1 + doppler))
-      car.rattlePhase = wrap(car.rattlePhase + car.rattle)
+      side += sample * car.pan
     }
     if (this.train < 1) {
-      // Six carriages cross the viaduct. Follow the two sets of wheels
-      // under each car as they reach the joint in the middle of the bridge.
-      const pos = this.train
-      const atJoint = (1.51 * pos + 0.121 - 0.5) * 7.82
-      const near = Math.sin(Math.PI * pos) ** 2
-      const gap = Math.abs(atJoint - Math.round(atJoint))
-      const click = atJoint > 0 && atJoint < 6 ? Math.exp(-43 * Math.abs(gap - 0.14)) : 0
-      const rail = this.rail.next(noise)
-      const metal = this.axle.next(noise)
-      const wheels = (1.55 + click * 1.9) * rail + (0.27 + click) * metal
-      const brake = Math.sin(this.wheel) * (0.013 + 0.012 * weather.intensity)
-      const train = near * (wheels + brake + 0.36 * tires)
+      const train = this.crossing(this.noise())
       traffic += train
-      passingSide += train * this.trainDirection * (pos * 2 - 1) * 0.86
-      this.wheel = wrap(this.wheel + this.whine * (1.03 - 0.06 * pos))
-      this.train += this.trainStep
+      side += train * this.trainDirection * (1 - this.train * 2) * 0.95
     }
-    this.breath = wrap(this.breath + (TAU * 60) / this.rate)
-    const hum =
-      0.007 * Math.sin(this.breath) +
-      0.016 * Math.sin(this.breath * 2) +
-      0.006 * Math.sin(this.breath * 3)
-    this.side = 0.31 * this.alley.next(this.noise()) + passingSide
-    return (0.84 + 0.31 * weather.intensity) * (1.35 * road + 0.28 * haze + hum + traffic)
+    const street = this.road.next(this.noise()) + this.haze.next(this.noise()) * 0.31
+    const bed = this.distance.next(street) * (0.86 + 0.38 * weather.intensity)
+    const echo = this.walls.next(traffic)
+    this.side = 0.28 * this.alley.next(this.noise()) + side + this.walls.side * 0.21
+    return bed + traffic + 0.26 * echo
   }
 }
 
@@ -1195,7 +1230,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.37, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
+const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
