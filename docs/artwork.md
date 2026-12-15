@@ -2,9 +2,9 @@
 
 These original environment paintings were created with the built-in imagegen tool. They are the scenery behind the live renderer. No video, audio or animated image is bundled. The original PNG files live outside the player. Run `node scripts/art.mjs` with `cwebp` installed to rebuild the player’s WebP files at native resolution.
 
-The portraits use the landscape camp as their reference. Van Gogh, Pixel art, Woodblock, Watercolor, Paper cut, Neon, and Stained glass use their matching base scene as a reference. Northern Lights reuses the original fjord for the oil effect. Its curtains of light are drawn in code for every style.
+Lakeside Fire and the [three indoor scenes](rooms.md) have separate portrait paintings, each based on its landscape view. Van Gogh, Pixel art, Woodblock, Watercolor, Paper cut, Neon, and Stained glass use their matching base scene as a reference. Northern Lights reuses the original fjord for the oil effect. Its curtains of light are drawn in code for every style.
 
-Blue Drift and Stardust are entirely procedural. Their style changes shape and color the live frame. Film noir uses the live scene for all ten environments, with a monochrome exposure curve, light diffusion, and animated grain. The player generates the filmstrip from rendered frames using `pnpm thumbnails`.
+Blue Drift and Stardust are entirely procedural. Their style changes shape and color the live frame. Film noir uses the live scene for all thirteen environments, with a monochrome exposure curve, light diffusion, and animated grain. The player generates the filmstrip from rendered frames using `pnpm thumbnails`.
 
 ## alpine-oil
 
