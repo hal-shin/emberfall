@@ -47,7 +47,7 @@ test.beforeEach(async ({ page }) => {
     AudioNode.prototype.connect = function (this: AudioNode, ...args: Parameters<typeof connect>) {
       if (
         this.constructor.name === 'AudioWorkletNode' ||
-        this.constructor.name === 'ScriptProcessorNode'
+        this.constructor.name === 'AudioBufferSourceNode'
       )
         window.sourceType = this.constructor.name
       if (this instanceof DynamicsCompressorNode) {
@@ -503,7 +503,7 @@ test('software fallback draws and plays even without worklets or WebGL', async (
   await expect(stage(page)).toHaveAttribute('data-renderer', 'canvas')
   await button(page, 'Play with sound').click()
   await audible(page)
-  expect(await page.evaluate(() => window.sourceType)).toBe('ScriptProcessorNode')
+  expect(await page.evaluate(() => window.sourceType)).toBe('AudioBufferSourceNode')
   for (const s of scenes) {
     await button(page, s.name).click()
     await expect(stage(page)).toHaveAttribute('data-scene', s.id)

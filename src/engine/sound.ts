@@ -1,5 +1,6 @@
 import { asset } from '../assets.ts'
 import { levels, type Layer, type Timer, sleepProgress } from '../state.ts'
+import { BufferedPlayback } from './buffered.ts'
 import type { Cue } from './motion.ts'
 import type { Weather } from './weather.ts'
 
@@ -17,7 +18,8 @@ const url = asset('/audio/engine.js')
 export class Sound {
   private context?: AudioContext
   private analyser?: AnalyserNode
-  private source?: AudioWorkletNode | ScriptProcessorNode
+  private source?: AudioWorkletNode
+  private queue?: BufferedPlayback
   private voices?: VoiceBank
   private volume?: GainNode
   private transport?: GainNode
@@ -63,18 +65,14 @@ export class Sound {
         this.source = processor
         return
       } catch {
-        // Older TVs and non-HTTPS LAN origins may only offer ScriptProcessor.
+        // Some devices expose worklets but cannot load their module.
       }
     }
     const { AmbienceEngine } = await import(/* @vite-ignore */ url)
     if (ctx !== this.context) return
     const voices: VoiceBank = new AmbienceEngine(ctx.sampleRate, seed)
     this.voices = voices
-    const processor = ctx.createScriptProcessor(4096, 0, 2)
-    processor.onaudioprocess = ({ outputBuffer }) =>
-      voices.process(outputBuffer.getChannelData(0), outputBuffer.getChannelData(1))
-    processor.connect(master)
-    this.source = processor
+    this.queue = new BufferedPlayback(ctx, master, voices, this.onError)
   }
 
   async start() {
@@ -89,8 +87,10 @@ export class Sound {
 
   mix(layers: Layer[]) {
     const values = levels(layers)
-    if (this.voices) this.voices.setMix(values)
-    else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'mix', levels: values })
+    if (this.voices) {
+      this.voices.setMix(values)
+      this.queue?.start()
+    } else this.source?.port.postMessage({ type: 'mix', levels: values })
   }
 
   readMeter(samples: Float32Array<ArrayBuffer>) {
@@ -101,12 +101,12 @@ export class Sound {
 
   cue(event: Cue) {
     if (this.voices) this.voices.cue(event)
-    else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'cue', event })
+    else this.source?.port.postMessage({ type: 'cue', event })
   }
 
   weather(weather: Weather) {
     if (this.voices) this.voices.setWeather(weather)
-    else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'weather', weather })
+    else this.source?.port.postMessage({ type: 'weather', weather })
   }
 
   setVolume(volume: number, muted: boolean) {
@@ -142,13 +142,19 @@ export class Sound {
     this.transport.gain.setTargetAtTime(0, ctx.currentTime, 0.075)
     clearTimeout(this.stopping)
     this.stopping = setTimeout(() => {
-      if (ctx.state === 'running') void ctx.suspend()
+      if (ctx.state === 'running') {
+        void ctx.suspend().then(() => {
+          if (ctx === this.context && ctx.state === 'suspended') this.queue?.clear()
+        })
+      }
     }, 560)
   }
 
   dispose() {
     clearTimeout(this.stopping)
     this.source?.disconnect()
+    this.queue?.dispose()
+    this.queue = undefined
     this.analyser?.disconnect()
     this.analyser = undefined
     if (this.context) void this.context.close()

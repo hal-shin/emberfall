@@ -77,7 +77,7 @@ For a TV browser that sends keyboard events, use **OK** (Enter) to start or paus
 3. The [stereo synthesizer](public/audio/engine.js) computes every sample of all 14 available sounds. The neural controls shape the generators, including the stereo field of white, pink, and brown noise. Fire, trains, and lightning send cues to their own sound layers. Muted or missing layers stay quiet.
 4. The renderer adapts its resolution to available frame time. A hidden tab stops drawing while its sound continues where the browser permits. The sleep fade uses the audio clock, so it can finish while the tab is hidden.
 
-A current browser with WebGL 2 gives the fullest picture. Canvas 2D provides simpler effects if graphics acceleration is unavailable. Audio uses an AudioWorklet where supported, with a main-thread Web Audio fallback on plain HTTP. **Keep screen awake** depends on browser and power settings. A plain HTTP home network address often lacks this feature. Full screen and background audio also depend on the device.
+A current browser with WebGL 2 gives the fullest picture. Canvas 2D provides simpler effects if graphics acceleration is unavailable. Audio runs in an AudioWorklet where supported. On plain HTTP, the player [schedules fresh samples](src/engine/buffered.ts) about a third of a second ahead on the audio clock. This keeps sound continuous through brief drawing delays. If the browser stalls longer, the sound fades out and back in when playback can resume. **Keep screen awake** depends on browser and power settings. A plain HTTP home network address often lacks this feature. Full screen and background audio also depend on the device.
 
 ## Development
 
