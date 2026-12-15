@@ -159,6 +159,22 @@ test('mix transitions are smooth, time-based, and reach exact zero', () => {
   }
 })
 
+test('scene changes take 2.4 seconds and keep a steady power through the midpoint', () => {
+  const e = engineWith({ rain: 0.5 })
+  render(e, RATE)
+  const outgoing = e.slots[LAYERS.indexOf('rain')]
+  const incoming = e.slots[LAYERS.indexOf('fire')]
+  e.setMix({ rain: 0, fire: 0.5 }, true)
+  for (let i = 1; i <= 24; i++) {
+    render(e, RATE / 10)
+    assert(Math.abs(outgoing.level ** 2 + incoming.level ** 2 - 0.25) < 1e-10)
+    if (i < 24) assert(outgoing.level > 0)
+    if (i === 12) assert(Math.abs(outgoing.level - incoming.level) < 1e-10)
+  }
+  assert.equal(outgoing.level, 0)
+  assert.equal(incoming.level, 0.5)
+})
+
 test('repeated targets, clamping and malformed values do not reset active fades', () => {
   const a = engineWith({ fire: 1, wind: 0.35 })
   const b = engineWith({ fire: 1, wind: 0.35 })
@@ -202,9 +218,14 @@ test('every solo layer is balanced, stereo, finite, and free of sustained DC or 
     const channels = render(e, RATE * 35)
     const sound = stats(channels)
     const detail = `${name} ${JSON.stringify(sound)}`
-    // Narrow calls around 2–5 kHz sound piercing at the RMS of the bass-heavy beds.
-    const [low, high] =
-      name === 'birds' ? [0.024, 0.043] : name === 'crickets' ? [0.017, 0.032] : [0.067, 0.119]
+    // An occasional sound should have clear peaks and long, genuinely quiet rests.
+    const [low, high] = {
+      birds: [0.008, 0.02],
+      crickets: [0.009, 0.02],
+      chimes: [0.01, 0.03],
+      thunder: [0.04, 0.075],
+      city: [0.055, 0.08],
+    }[name] ?? [0.067, 0.119]
     assert(sound.rms >= low && sound.rms <= high, detail)
     assert(sound.peak > 0.13 && sound.peak < 0.9, detail)
     assert(sound.correlation > -0.1 && sound.correlation < 0.985, detail)
@@ -227,7 +248,7 @@ test('continuous rendering evolves across a 75-second span', () => {
   const e = engineWith(ALL)
   const result = render(e, RATE * 75)
   const { peak } = stats(result)
-  assert(peak > 0.65 && peak < 0.995, `full mix peak ${peak}`)
+  assert(peak > 0.22 && peak < 0.6, `full mix peak ${peak}`)
   const signatures = new Set()
   const width = Math.floor(RATE / 2)
   for (let offset = RATE; offset < result[0].length - width; offset += width) {
@@ -276,8 +297,33 @@ test('weather beds sound different and birds have room to rest between calls', (
   assert(Math.max(...surf) > 3 * Math.min(...surf), 'surf needs arrivals and receding gaps')
   assert(Math.max(...shower) < 2.5 * Math.min(...shower), 'rain should maintain a continuous sheet')
   const birds = windows(leftFor('birds'))
-  assert(birds.filter((value) => value < 0.0001).length > 15, 'birdsong needs quiet between phrases')
-  assert(birds.filter((value) => value > 0.04).length > 20, 'birdsong needs audible phrases')
+  assert(birds.filter((value) => value < 0.0001).length > 95, 'birdsong needs quiet between phrases')
+  assert(birds.filter((value) => value > 0.035).length > 3, 'birdsong needs audible phrases')
+})
+
+test('birdsong and chimes leave room for one another and for quiet', () => {
+  const e = engineWith({ birds: 1, chimes: 1 })
+  const birds = e.slots[LAYERS.indexOf('birds')].voice
+  const chimes = e.slots[LAYERS.indexOf('chimes')].voice
+  const starts = []
+  // Force both voices to request exactly the same starting instant.
+  chimes.wait = birds.callers[0].wait = 1
+  const sing = birds.sing.bind(birds)
+  const ring = chimes.ring.bind(chimes)
+  let step = 0
+  birds.sing = (bird, weather) => {
+    if (!bird.left) starts.push({ step, kind: 'song' })
+    sing(bird, weather)
+  }
+  chimes.ring = (weather) => {
+    if (!chimes.left) starts.push({ step, kind: 'chime' })
+    ring(weather)
+  }
+  const block = stereo(RATE / 10)
+  for (; step < 600; step++) e.process(...block)
+  assert.equal(new Set(starts.map((s) => s.kind)).size, 2)
+  assert(starts.length >= 5 && starts.length <= 13)
+  for (let i = 1; i < starts.length; i++) assert(starts[i].step - starts[i - 1].step >= 36)
 })
 
 test('white, pink, and brown noise have progressively more low-frequency energy', () => {
@@ -333,7 +379,7 @@ test('brown noise stays deep and even while fire has distinct, intermittent crac
       const noise = texture('brown', rate, seed)
       assert(noise.brightness < 0.04 && noise.peak < 2, JSON.stringify(noise))
       const fire = texture('fire', rate, seed)
-      assert(fire.brightness < 0.16 && fire.burst > 2.4, JSON.stringify(fire))
+      assert(fire.brightness < 0.1 && fire.burst > 2.2 && fire.peak > 3, JSON.stringify(fire))
     }
   }
 })
@@ -371,7 +417,7 @@ test('full mixes sustain real-time processing with headroom at context sample ra
     const elapsed = performance.now() - start
     const { peak, rms: overall } = stats(output)
     assert(elapsed < 1500, `${rate} Hz processed 1.5 seconds in ${elapsed.toFixed(1)} ms`)
-    assert(peak < 0.995 && overall > 0.16 && overall < 0.43, `${rate} Hz peak ${peak}, RMS ${overall}`)
+    assert(peak < 0.55 && overall > 0.045 && overall < 0.11, `${rate} Hz peak ${peak}, RMS ${overall}`)
   }
 })
 

@@ -77,6 +77,14 @@ class Voice {
   pitch(hz) {
     return (TAU * Math.min(hz, this.rate * 0.43)) / this.rate
   }
+
+  // Reserve quiet around a whole phrase, including its decaying tail. Other
+  // foreground voices wait for an opening. The underlying ambience never ducks.
+  defer(space, min, max) {
+    if (space.remaining > 0) return space.remaining + this.seconds(0.65, 2.6)
+    space.remaining = this.seconds(min, max)
+    return 0
+  }
 }
 
 class Pole {
@@ -271,13 +279,13 @@ class Kindling {
   next(voice, heat) {
     let impulse = 0
     if (--this.turn <= 0) {
-      this.turn = voice.seconds(0.31, 3.1)
-      this.lull = 0.068 + 0.932 * voice.random() ** 1.65
+      this.turn = voice.seconds(0.62, 4.9)
+      this.lull = 0.04 + 0.96 * voice.random() ** 2
     }
     this.sparkle += this.inertia * (this.lull - this.sparkle)
     if (--this.period <= 0) {
       this.period = voice.seconds(0.35, 2.3)
-      this.activity = 0.32 + 1.3 * voice.random() ** 2
+      this.activity = 0.22 + 1.19 * voice.random() ** 2
     }
     if (--this.wait <= 0) {
       if (!this.fragments) {
@@ -286,7 +294,7 @@ class Kindling {
         this.force = 0
         this.fragments =
           voice.random() < 0.24 + size * 0.5 ? Math.ceil(voice.between(1, 5 + size * 6)) : 0
-        this.mass = (0.088 + 0.7 * size) * heat
+        this.mass = (0.094 + 0.62 * size) * heat
         this.fade = decay(voice.between(0.0028, 0.01) * (0.64 + size), this.rate)
       } else {
         this.mass *= voice.between(0.28, 0.81)
@@ -294,7 +302,7 @@ class Kindling {
       }
       this.wait = this.fragments
         ? voice.seconds(0.001, 0.009) + Math.round(voice.random() ** 3 * 0.096 * this.rate)
-        : voice.seconds(0.018, 0.36) / (this.activity * heat)
+        : voice.seconds(0.045, 0.46) / (this.activity * heat)
       impulse = (voice.random() < 0.5 ? -1 : 1) * this.mass
       this.crack = Math.max(this.crack, this.mass)
       this.flake = this.mass
@@ -302,8 +310,8 @@ class Kindling {
     // Very small pockets fracture much more frequently than whole logs.
     // Separate their timing from the louder splits and vary the density.
     if (--this.cinder <= 0) {
-      this.cinder = voice.seconds(0.0002, 0.017) / ((0.52 + 0.82 * this.sparkle) * heat)
-      this.grit = voice.noise() * (0.018 + 0.29 * voice.random() ** 3) * (0.25 + this.sparkle)
+      this.cinder = voice.seconds(0.0006, 0.024) / ((0.41 + 0.82 * this.sparkle) * heat)
+      this.grit = voice.noise() * (0.015 + 0.24 * voice.random() ** 3) * (0.23 + this.sparkle)
     }
     this.grit *= this.quick
     this.crack *= this.fade
@@ -314,7 +322,7 @@ class Kindling {
     const shell = this.bark.next(burst * 0.93 + splinters * 0.52)
     const body = this.wood.next(burst * 0.97 + splinters * 0.5)
     const sparks = this.coal.next(this.grit * voice.noise() + this.flake * 0.4 * voice.noise())
-    return this.edge.next(sharp + shell + body + sparks)
+    return this.edge.next(0.84 * sharp + shell + body + sparks)
   }
 }
 
@@ -359,7 +367,7 @@ class Fire extends Voice {
     const air = this.heat.next(this.hollow.next(this.noise()))
     const bed = fuel * (roar * (0.88 + 0.69 * gust) + air * (0.27 + 0.47 * flutter))
     const airSide = this.flue.next(this.sideAir.next(this.noise())) * (0.11 + 0.19 * flutter)
-    const flame = this.air.next(this.noise()) * (0.017 + 0.063 * flutter * flutter)
+    const flame = this.air.next(this.noise()) * (0.014 + 0.052 * flutter * flutter)
     const activity = (0.76 + weather.detail * 0.31 + 0.17 * this.current) * (1 + 0.19 * this.boost)
     const l = this.left.next(this, activity)
     const r = this.right.next(this, activity)
@@ -461,7 +469,7 @@ class Thunder extends Voice {
     this.horizon = new LowPass(680, rate)
     this.ridge = new Space(rate, 5.41, 0.74, 650)
     this.rattle = new Pole(5.6, rate)
-    this.wait = this.seconds(1.3, 2.5)
+    this.wait = this.seconds(9, 20)
     this.time = -12
     this.mass = this.echo = this.target = this.pan = 0
     this.returns = this.lag = 0
@@ -477,8 +485,8 @@ class Thunder extends Voice {
   next(weather) {
     if (--this.wait <= 0) {
       this.time = 0
-      this.wait = this.seconds(9.8, 22) / (0.81 + 0.38 * weather.movement)
-      this.mass = this.between(0.74, 1.16)
+      this.wait = this.seconds(28, 56) / (0.81 + 0.38 * weather.movement)
+      this.mass = this.between(0.65, 0.98)
       this.pan = this.between(-0.33, 0.33)
       this.returns = 4 + Math.floor(this.random() * 5)
       this.lag = this.seconds(0.21, 0.67)
@@ -644,7 +652,7 @@ class Waves extends Voice {
     const bubbles = this.foam.next(this.spray.next(this.noise()))
     const ripples = 1 + 6.5 * this.ripple.next(this.noise())
     const retreat = (0.26 * crest + 1.32 * wash) * ripples
-    const surf = 0.078 + 0.236 * wash + 0.67 * crest * rough
+    const surf = 0.072 + 0.2 * wash + 0.48 * crest * rough
     const foam = this.edge.next(hiss * surf + bubbles * retreat)
     const side = this.sideEdge.next(this.noise() * surf * 0.39 + this.foam.side * retreat)
     this.side =
@@ -705,12 +713,12 @@ class Stream extends Voice {
       this.pool.hit(
         382 + 740 * radius,
         this.between(3.22, 6.74),
-        this.between(0.065, 0.145),
+        this.between(0.05, 0.117),
         0.49,
         this.pan,
       )
       this.pool.hit(this.between(1150, 2540), 1.94, this.between(0.031, 0.138), 0.94, this.pan)
-      this.flurry = --this.drips ? this.seconds(0.012, 0.053) : this.seconds(0.079, 0.54)
+      this.flurry = --this.drips ? this.seconds(0.012, 0.053) : this.seconds(0.21, 1.02)
     }
     const eddy = this.eddy.next(this.noise()) * 10.5
     const body = this.channel.next(this.rock.next(this.noise())) * (0.441 + 0.253 * this.current)
@@ -784,7 +792,7 @@ class City extends Voice {
     this.haze = new Band(438, 0.9, rate)
     this.alley = new LowPass(560, rate)
     this.walls = new Space(rate, 1.45, 0.55, 1740)
-    this.wait = this.seconds(0.2, 1.65)
+    this.wait = this.seconds(1.4, 5)
     this.cars = Array.from({ length: 3 }, () => new Car(rate))
     this.train = 1
     this.axle = new Band(675, 2.6, rate)
@@ -832,7 +840,7 @@ class City extends Voice {
           break
         }
       }
-      this.wait = this.seconds(1.4, 4.7) / (0.75 + 0.57 * weather.movement)
+      this.wait = this.seconds(3.8, 9) / (0.75 + 0.57 * weather.movement)
     }
     let traffic = 0
     let side = 0
@@ -895,8 +903,8 @@ class Birds extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
     this.callers = [
-      { wait: this.seconds(0.51, 1.2), direction: -1, left: 0, progress: 1 },
-      { wait: this.seconds(2.2, 5.8), direction: 1, left: 0, progress: 1 },
+      { wait: this.seconds(1.6, 4.8), direction: -1, left: 0, progress: 1 },
+      { wait: this.seconds(6, 12), direction: 1, left: 0, progress: 1 },
     ]
     this.breath = new Band(2850, 1.42, rate)
     this.waver = new LowPass(116, rate)
@@ -930,18 +938,21 @@ class Birds extends Voice {
     bird.left--
     const gap = bird.left
       ? 0.001 * this.rate * rest * bird.pace * this.between(0.67, 1.42)
-      : this.seconds(2.2, 5.4)
+      : this.seconds(8, 18)
     bird.wait = Math.ceil(1 / bird.step + gap / (0.81 + 0.39 * weather.detail))
   }
 
-  next(weather) {
+  next(weather, space) {
     const breath = this.breath.next(this.noise())
     const flutter = this.waver.next(this.noise())
     let mid = 0
     let side = 0
     for (let i = 0; i < this.callers.length; i++) {
       const bird = this.callers[i]
-      if (--bird.wait <= 0) this.sing(bird, weather)
+      if (--bird.wait <= 0) {
+        if (!bird.left) bird.wait = this.defer(space, 3.6, 6.7)
+        if (bird.wait <= 0) this.sing(bird, weather)
+      }
       const t = bird.progress
       if (t >= 1) continue
       const turn = bird.turn
@@ -984,7 +995,7 @@ class Crickets extends Voice {
         wing: new Band(hz, this.between(8, 21), rate),
         pan: (i % 2 ? -1 : 1) * this.between(0.21, 0.81),
         left: 0,
-        wait: this.seconds(0, 0.91),
+        wait: this.seconds(0.4, 2.9),
         age: 1,
         strength: this.between(0.33, 0.83),
         pace: this.between(0.023, 0.047),
@@ -996,16 +1007,26 @@ class Crickets extends Voice {
     this.meadow = new Space(rate, 1.34, 0.72, 5440)
     this.leaves = new LowPass(4560, rate)
     this.sideLeaves = new LowPass(4610, rate)
+    this.wait = this.seconds(5, 12)
+    this.resting = false
   }
 
   next(weather) {
     let mid = 0
     let side = 0
     const pace = 0.88 + 0.25 * weather.movement
+    if (--this.wait <= 0) {
+      this.resting = !this.resting
+      this.wait = this.resting ? this.seconds(2.3, 6.8) : this.seconds(5, 12)
+    }
     for (let i = 0; i < this.insects.length; i++) {
       const insect = this.insects[i]
       if ((insect.wait -= pace) <= 0) {
         if (!insect.left) {
+          if (this.resting) {
+            insect.wait = this.seconds(0.24, 1.62)
+            continue
+          }
           insect.left = 3 + Math.floor(this.random() * 4)
           insect.gain = insect.strength * this.between(0.32, 1)
           insect.pitch = this.pitch(insect.frequency * this.between(0.983, 1.018))
@@ -1014,7 +1035,7 @@ class Crickets extends Voice {
         insect.step = 1 / (interval * this.between(0.54, 0.81))
         insect.age = 0
         insect.left--
-        insect.wait = insect.left ? interval : this.seconds(0.19, 0.94) / (0.71 + 0.47 * weather.detail)
+        insect.wait = insect.left ? interval : this.seconds(0.38, 1.57) / (0.71 + 0.47 * weather.detail)
       }
       insect.tide = wrap(insect.tide + insect.speed)
       const t = insect.age
@@ -1072,7 +1093,7 @@ class Chimes extends Voice {
         }),
       }
     })
-    this.wait = this.seconds(0.8, 2.9)
+    this.wait = this.seconds(3, 9)
     this.index = this.left = this.tap = 0
     this.attack = decay(0.003, rate)
     this.clapper = new Band(1710, 0.74, rate)
@@ -1082,10 +1103,10 @@ class Chimes extends Voice {
 
   ring(weather) {
     if (!this.left) {
-      this.left = 2 + Math.floor(this.random() * 4)
+      this.left = 1 + Math.floor(this.random() * 3)
       this.index = Math.floor(this.random() * this.tubes.length)
       this.direction = this.random() < 0.5 ? -1 : 1
-      this.force = this.between(0.118, 0.221) * (0.84 + 0.32 * weather.intensity)
+      this.force = this.between(0.092, 0.17) * (0.84 + 0.32 * weather.intensity)
     } else {
       // A side strike brushes a neighbour or swings back across the circle.
       const offset = this.random() < 0.42 ? 4 : this.direction
@@ -1102,11 +1123,14 @@ class Chimes extends Voice {
     this.force *= this.between(0.73, 0.98)
     this.left--
     this.wait =
-      (this.left ? this.seconds(0.104, 0.52) : this.seconds(2.5, 7.2)) / (0.73 + 0.51 * weather.wind)
+      (this.left ? this.seconds(0.14, 0.56) : this.seconds(9, 20)) / (0.73 + 0.51 * weather.wind)
   }
 
-  next(weather) {
-    if (--this.wait <= 0) this.ring(weather)
+  next(weather, space) {
+    if (--this.wait <= 0) {
+      if (!this.left) this.wait = this.defer(space, 4.8, 7.5)
+      if (this.wait <= 0) this.ring(weather)
+    }
     let mid = 0
     let side = 0
     for (let i = 0; i < this.tubes.length; i++) {
@@ -1290,6 +1314,7 @@ export class AmbienceEngine {
     this.weatherAmount = 1 - decay(0.85, sampleRate)
     this.weather = { wind: 0.5, intensity: 0.5, movement: 0.5, detail: 0.5 }
     this.weatherTarget = { ...this.weather }
+    this.space = { remaining: 0 }
     this.slots = LAYERS.map((name, index) => ({
       voice: new VOICES[index](sampleRate, hash(`${seed ?? 'emberfall'}:${name}`), name),
       trim: GAINS[index],
@@ -1297,11 +1322,12 @@ export class AmbienceEngine {
       origin: 0,
       target: 0,
       frame: this.fadeFrames,
+      duration: this.fadeFrames,
     }))
     this.active = new Array(LAYERS.length)
   }
 
-  setMix(levels) {
+  setMix(levels, sceneChange = false) {
     for (let i = 0; i < LAYERS.length; i++) {
       const value = levels?.[LAYERS[i]]
       if (!Number.isFinite(value)) continue
@@ -1311,6 +1337,7 @@ export class AmbienceEngine {
       slot.origin = slot.level
       slot.target = target
       slot.frame = 0
+      slot.duration = sceneChange ? this.fadeFrames * 4 : this.fadeFrames
     }
   }
 
@@ -1345,40 +1372,52 @@ export class AmbienceEngine {
     const weather = this.weather
     const target = this.weatherTarget
     const amount = this.weatherAmount
-    const fade = this.fadeFrames
+    const space = this.space
     if (activeCount === 0) {
       left.fill(0)
       right.fill(0)
+      space.remaining = Math.max(0, space.remaining - left.length)
       const elapsed = 1 - (1 - amount) ** left.length
       for (const key of WEATHER) weather[key] += (target[key] - weather[key]) * elapsed
       return
     }
 
     for (let i = 0; i < left.length; i++) {
+      if (space.remaining > 0) space.remaining--
       weather.wind += (target.wind - weather.wind) * amount
       weather.intensity += (target.intensity - weather.intensity) * amount
       weather.movement += (target.movement - weather.movement) * amount
       weather.detail += (target.detail - weather.detail) * amount
       let l = 0
       let r = 0
+      let power = 0
       for (let j = 0; j < activeCount; j++) {
         const slot = this.active[j]
-        if (slot.frame < fade) {
-          slot.frame++
-          slot.level =
-            slot.frame === fade
-              ? slot.target
-              : slot.origin + (slot.target - slot.origin) * smooth(slot.frame / fade)
+        if (slot.frame < slot.duration) {
+          if (++slot.frame === slot.duration) slot.level = slot.target
+          else {
+            // Crossfade scenes by power without a dip or bump in the middle.
+            // A fader edit stays short and follows its actual amplitude.
+            const t = smooth(slot.frame / slot.duration)
+            slot.level =
+              slot.duration === this.fadeFrames
+                ? slot.origin + (slot.target - slot.origin) * t
+                : Math.sqrt(slot.origin ** 2 * (1 - t) + slot.target ** 2 * t)
+          }
         }
         if (slot.level === 0) continue
+        power += slot.level * slot.level
         const volume = slot.level * slot.trim
-        const mid = slot.voice.next(weather)
+        const mid = slot.voice.next(weather, space)
         const side = slot.voice.side
         l += (mid + side) * volume
         r += (mid - side) * volume
       }
-      left[i] = protect(l)
-      right[i] = protect(r)
+      // Reserve headroom for large custom mixes based only on fader position.
+      // A passing car or a crackle cannot turn the other sounds down.
+      const headroom = power > 1 ? 1 / Math.sqrt(power) : 1
+      left[i] = protect(l * headroom)
+      right[i] = protect(r * headroom)
     }
   }
 }
@@ -1389,7 +1428,7 @@ if (typeof AudioWorkletProcessor === 'function' && typeof registerProcessor === 
       super()
       this.engine = new AmbienceEngine(sampleRate, options?.processorOptions?.seed)
       this.port.onmessage = ({ data }) => {
-        if (data?.type === 'mix') this.engine.setMix(data.levels)
+        if (data?.type === 'mix') this.engine.setMix(data.levels, data.sceneChange)
         if (data?.type === 'cue') this.engine.cue(data.event)
         if (data?.type === 'weather') this.engine.setWeather(data.weather)
       }

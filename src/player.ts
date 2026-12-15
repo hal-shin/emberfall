@@ -169,7 +169,7 @@ export function mountPlayer() {
       prev.linked?.layers !== state.linked?.layers ||
       prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers
     )
-      audio.mix(listeningLayers(state))
+      audio.mix(listeningLayers(state), changedScene)
     if (prev.volume !== state.volume || prev.muted !== state.muted)
       audio.setVolume(state.volume, state.muted)
     if (prev.timer !== state.timer || prev.burnDown !== state.burnDown)

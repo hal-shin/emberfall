@@ -32,7 +32,7 @@ import {
   usePlayer,
   type Layer,
 } from '../state.ts'
-import { soundIds, sounds, type SoundId } from '../catalog.ts'
+import { entryLevel, soundIds, sounds, type SoundId } from '../catalog.ts'
 import { previewEdit, setVolume } from '../player.ts'
 import { Fader, IconButton, MuteButton, Speaker, Switch } from './primitives.tsx'
 import { SaveMix } from './Saved.tsx'
@@ -114,9 +114,10 @@ export function Mixer() {
                 key={id}
                 onClick={() => {
                   setRemoved(undefined)
-                  if (replacing) modify(pick, { id, muted: false, level: replacing.level || 0.5 }, true)
+                  const level = Math.min(replacing?.level || 1, entryLevel[id])
+                  if (replacing) modify(pick, { id, muted: false, level }, true)
                   else {
-                    updateMix({ layers: [...layers, { id, level: 0.45, muted: false }] })
+                    updateMix({ layers: [...layers, { id, level, muted: false }] })
                     previewEdit()
                   }
                   setPick(null)
@@ -214,7 +215,7 @@ export function Mixer() {
                 label={(layer.muted || !layer.level ? 'Unmute ' : 'Mute ') + label}
                 onClick={() => {
                   const enable = layer.muted || !layer.level
-                  modify(i, { muted: !enable, level: layer.level || 0.45 }, enable)
+                  modify(i, { muted: !enable, level: layer.level || entryLevel[layer.id] }, enable)
                 }}
               >
                 <Speaker level={layer.level} silent={layer.muted} />

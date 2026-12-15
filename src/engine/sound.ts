@@ -5,7 +5,7 @@ import type { Cue } from './motion.ts'
 import type { Weather } from './weather.ts'
 
 type VoiceBank = {
-  setMix(next: ReturnType<typeof levels>): void
+  setMix(next: ReturnType<typeof levels>, sceneChange: boolean): void
   setWeather(controls: Weather): void
   cue(event: Cue): void
   process(left: Float32Array, right: Float32Array): void
@@ -85,12 +85,12 @@ export class Sound {
     await Promise.all([this.loading, resumed])
   }
 
-  mix(layers: Layer[]) {
+  mix(layers: Layer[], sceneChange = false) {
     const values = levels(layers)
     if (this.voices) {
-      this.voices.setMix(values)
+      this.voices.setMix(values, sceneChange)
       this.queue?.start()
-    } else this.source?.port.postMessage({ type: 'mix', levels: values })
+    } else this.source?.port.postMessage({ type: 'mix', levels: values, sceneChange })
   }
 
   readMeter(samples: Float32Array<ArrayBuffer>) {

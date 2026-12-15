@@ -642,7 +642,7 @@ test('layer edits respect master mute and pause, and removal is reversible', asy
   await expect(button(page, 'Full mix')).toHaveCount(0)
   await expect(button(page, 'Replace Night insects')).toHaveCount(0)
   await button(page, 'Undo').click()
-  await expect(page.getByRole('slider', { name: 'Night insects volume' })).toHaveValue('22')
+  await expect(page.getByRole('slider', { name: 'Night insects volume' })).toHaveValue('10')
   await button(page, 'Add sound').click()
   await button(page, 'Pink noise').click()
   await page.getByRole('slider', { name: 'Pink noise volume' }).press('ArrowRight')
@@ -887,7 +887,7 @@ test('keep sounds across scenes preserves the previous local mixes', async ({ pa
   await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
   await button(page, 'Sound mixer').click()
   await expect(carry).toBeChecked()
-  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('84')
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('6')
   await carry.click()
   await expect(button(page, 'Replace City traffic')).toBeVisible()
   await expect(button(page, 'Replace White noise')).toHaveCount(0)
@@ -895,7 +895,7 @@ test('keep sounds across scenes preserves the previous local mixes', async ({ pa
   await button(page, 'Lakeside Fire').click()
   await button(page, 'Sound mixer').click()
   await expect(carry).not.toBeChecked()
-  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('85')
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('7')
 })
 
 test('sound startup can be retried while the world keeps moving', async ({ page }) => {
@@ -981,7 +981,7 @@ test('a hosted mix can be copied to another screen without leaking the local pat
   await share.click()
   const field = page.getByRole('textbox', { name: 'Mix link' })
   const target = new URL(page.url())
-  target.hash = 'tokyo/natural/65-100/rain62.city53.thunder21'
+  target.hash = 'tokyo/natural/65-100/rain40.city16.thunder9'
   await expect(field).toHaveValue(target.href)
   if (!['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(target.hostname)) {
     await expect(page.getByRole('img', { name: 'QR code for this mix' })).toBeVisible()

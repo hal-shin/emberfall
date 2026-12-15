@@ -57,7 +57,18 @@ test('fractional phone and desktop scales keep whole rows and columns after layo
 })
 
 test('pixel settings round-trip through saved and shared mixes, including legacy links', () => {
-  const old = { scene: 'tokyo', style: 'pixel', recipe: defaults('tokyo') }
+  const old = {
+    scene: 'tokyo',
+    style: 'pixel',
+    recipe: {
+      ...defaults('tokyo'),
+      layers: [
+        { id: 'rain', level: 0.62, muted: false },
+        { id: 'city', level: 0.53, muted: false },
+        { id: 'thunder', level: 0.21, muted: false },
+      ],
+    },
+  }
   const oldHash = '#tokyo/pixel/65-100/rain62.city53.thunder21'
   assert.deepEqual(parseMixHash(oldHash), old)
   assert.equal(mixHash(old), oldHash)
