@@ -16,8 +16,11 @@ export function randomStream(seed: number) {
 }
 
 const net = layers.map(({ w, s, b }) => {
-  const inputs = w.length / b.length
-  const weights = Float32Array.from(w, (value, i) => value * s[Math.floor(i / inputs)])
+  // Store the quantized values as bytes so the browser doesn't have to
+  // parse tens of thousands of individual numbers before the first frame.
+  const packed = Int8Array.from(atob(w), (byte) => byte.charCodeAt(0))
+  const inputs = packed.length / b.length
+  const weights = Float32Array.from(packed, (value, i) => value * s[Math.floor(i / inputs)])
   return (x: Float32Array, y: Float32Array, hidden: boolean) => {
     let k = 0
     for (let row = 0; row < b.length; row++) {

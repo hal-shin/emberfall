@@ -4,6 +4,7 @@ Run using the training image. The output is a dependency-free, browser-sized
 neural field for the sound and animation engines. Each 12s phrase describes
 wind, source intensity, movement, and fine detail at 2 Hz. No recordings.
 """
+import base64
 import json
 import sys
 import numpy as np
@@ -80,7 +81,7 @@ def train():
     for w, b in zip(weights[::2],weights[1::2]):
         scale = np.max(abs(w),0)/127
         packed = np.round(w.T/scale[:,None]).astype('i1')
-        trained.append({'w':packed.ravel().tolist(), 's':[float('%.7g'%x) for x in scale],
+        trained.append({'w':base64.b64encode(packed.tobytes()).decode('ascii'), 's':[float('%.7g'%x) for x in scale],
                         'b':[float('%.7g'%x) for x in b]})
     with open(sys.argv[1],'w') as out:
         json.dump(trained,out,separators=(',',':'))
