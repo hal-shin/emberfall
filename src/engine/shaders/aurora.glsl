@@ -21,12 +21,15 @@ vec3 veil(vec2 pos,float seconds,float index){
     vec3 high=vec3(.571,.17,.86);
     vec3 c=mix(cyan,high,smoothstep(.03,.22,h+rays*.067));
     c=mix(c,vec3(.14,.74,1.),.13+.13*sin(2.3*t+x*4.));
+    if(uStyle==STYLE_NEON) c=mix(vec3(.121,.865,1.),vec3(1.,.005,.656),smoothstep(.012,.16,h+rays*.05));
+    if(uStyle==STYLE_WOOD) c=mix(vec3(.209,.815,.697),vec3(.498,.53,.63),smoothstep(.026,.131,h));
+    if(uStyle==STYLE_GLASS) c=mix(vec3(.144,.949,.664),vec3(.532,.168,.958),smoothstep(.016,.14,h));
     outLight+=strength*filament*c;
   }
   return outLight*(.18+.22*n)*(.44+.91*ripple);
 }
 vec3 renderWorld(vec2 uv) {
-  bool painted = uStyle==1;
+  bool painted = uStyle==STYLE_OIL;
   vec2 p=painted ? brush(uv,2.) : uv;
   vec3 mask=region(p);
   vec3 color=pic(p);
@@ -45,6 +48,11 @@ vec3 renderWorld(vec2 uv) {
   }
   if(mask.g+mirror>.01) {
     vec3 aurora=veil(p,t,.0)+veil(p,t,1.)*.62;
+    if (uStyle==STYLE_PAPER || uStyle==STYLE_WOOD) {
+      vec3 bands=aurora*6.;
+      aurora=(floor(bands)+smoothstep(vec3(.21),vec3(.33),fract(bands)))/7.;
+    }
+    if (uStyle==STYLE_GLASS) aurora*=smoothstep(.021,.127,color.b);
     color+=aurora*(mask.g+mirror*.4)*uPower*(.94+uWeather.y*.39);
     color+=mask.g*speck(p*vec2(1.77,1.),135.,.14,t)*vec3(.78,.91,1.);
     color+=mask.g*meteor(uv);

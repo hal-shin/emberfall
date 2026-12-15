@@ -149,12 +149,7 @@ export function Gallery() {
               }}
             >
               <span className="tile-picture">
-                <img
-                  src={thumbnail(s.id, style)}
-                  alt=""
-                  draggable={false}
-                  className={style === 'pixel' ? 'pixel' : ''}
-                />
+                <img src={thumbnail(s.id, style)} alt="" draggable={false} />
                 {favorites.includes(s.id) && (
                   <Heart size={14} fill="currentColor" className="heart-mark" />
                 )}

@@ -1,15 +1,17 @@
+import type { Style } from '../catalog.ts'
 import type { Painter } from './gl.ts'
 import type { Motion } from './motion.ts'
 import { LEAF, MOTE, PETAL, SPARK } from './motion.ts'
 import { makeMask } from './masks.ts'
 import { randomStream } from './weather.ts'
+import { softwareColor } from './software-color.ts'
 
 const TAU = 2 * Math.PI
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 
 // Software renderer for devices with WebGL disabled. Advect a small heat grid
 // instead of running a full-screen fragment shader on the CPU.
-function emberBed() {
+function emberBed(style: Style) {
   const surface = document.createElement('canvas')
   const w = (surface.width = 184),
     h = (surface.height = 184)
@@ -53,10 +55,17 @@ function emberBed() {
     }
     warmed = true
     for (let i = 0; i < heat.length; i++) {
-      const hot = heat[i]
+      const hot =
+        style === 'pixel' || style === 'wood' || style === 'paper' || style === 'glass'
+          ? Math.round(heat[i] * 7) / 7
+          : heat[i]
       img.data[i * 4] = 255
       img.data[i * 4 + 1] = Math.min(247, 28 + hot * 260)
       img.data[i * 4 + 2] = Math.max(2, (hot - 0.41) * 245)
+      if (style === 'neon') {
+        img.data[i * 4 + 1] = Math.max(8, hot * 325 - 65)
+        img.data[i * 4 + 2] = Math.max(48, 244 - hot * 202)
+      }
       img.data[i * 4 + 3] = 255 * clamp01(hot * 3.54) * clamp01((h - i / w) * 0.095)
     }
     ctx.putImageData(img, 0, 0)
@@ -97,7 +106,7 @@ function glow(
 }
 
 // Same track, speed and direction as the WebGL train and the stereo pass-by.
-function commuter(c: CanvasRenderingContext2D, m: Motion) {
+function commuter(c: CanvasRenderingContext2D, m: Motion, style: Style) {
   c.save()
   c.beginPath()
   for (const [start, end] of [
@@ -117,17 +126,24 @@ function commuter(c: CanvasRenderingContext2D, m: Motion) {
   c.fillStyle = '#0c1122'
   c.fillRect(-6, 0.05, 6, 0.88)
   for (let car = 1; car <= 6; car++) {
-    c.fillStyle = '#545973'
+    c.fillStyle = style === 'neon' ? '#151659' : style === 'wood' ? '#2a485b' : '#545973'
     c.fillRect(-car + 0.01, 0.03, 0.98, 0.81)
     c.fillStyle = '#b4b8ca'
     c.fillRect(-car + 0.01, 0.06, 0.98, 0.05)
-    c.fillStyle = '#d6321c'
+    c.fillStyle = style === 'neon' ? '#fb1388' : '#d6321c'
     c.fillRect(-car + 0.01, 0.62, 0.98, 0.11)
     for (let j = 0; j < 7; j++) {
       const x = -car + j / 8 + 0.07
       c.fillStyle = '#0b1127'
       c.fillRect(x - 0.009, 0.16, 0.122, 0.41)
-      c.fillStyle = (j + car) % 3 === 0 ? '#ffbb6b' : '#ffe5a0'
+      c.fillStyle =
+        style === 'neon'
+          ? (j + car) % 3
+            ? '#7bfaff'
+            : '#ff8ccc'
+          : (j + car) % 3 === 0
+            ? '#ffbb6b'
+            : '#ffe5a0'
       c.fillRect(x, 0.2, 0.105, 0.33)
     }
   }
@@ -137,14 +153,17 @@ function commuter(c: CanvasRenderingContext2D, m: Motion) {
 }
 
 export function makeSoftware(canvas: HTMLCanvasElement): Painter {
-  const c = canvas.getContext('2d', { alpha: false })!
+  const c = canvas.getContext('2d', { alpha: false, willReadFrequently: true })!
   const random = randomStream(839287)
   const points = Array.from({ length: 900 }, () => [random(), random(), random()])
   let art: HTMLImageElement | null = null
+  let style: Style = 'natural'
   let mask: HTMLCanvasElement
-  let fire = emberBed()
+  let fire: ReturnType<typeof emberBed> | undefined
+  let color: ReturnType<typeof softwareColor>
   return {
-    switchTo(m, image, style) {
+    switchTo(m, image, nextStyle) {
+      style = nextStyle
       art = image
       const zones = makeMask(m.scene.id, m.tall, style)
       const context = zones.getContext('2d')!
@@ -152,9 +171,10 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
       for (let i = 0; i < rgba.data.length; i += 4) rgba.data[i + 3] = rgba.data[i + 1]
       context.putImageData(rgba, 0, 0)
       mask = zones
-      fire = emberBed()
+      fire = m.scene.id === 'alpine' || m.scene.id === 'hearth' ? emberBed(style) : undefined
+      color = softwareColor(style, !!art)
     },
-    render(m, style, f) {
+    render(m, f) {
       const w = canvas.width,
         h = canvas.height
       const t = m.time,
@@ -164,8 +184,15 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
       c.fillRect(0, 0, 1, 1)
       c.imageSmoothingEnabled = style !== 'pixel'
       if (art) c.drawImage(art, 0, 0, 1, 1)
-      if (id === 'alpine' || id === 'hearth') {
-        glow(c, 0.5, m.tall ? 0.45 : 0.66, 0.31, '#ff7924', m.power * (0.36 + 0.28 * m.flicker))
+      if (fire) {
+        glow(
+          c,
+          0.5,
+          m.tall ? 0.45 : 0.66,
+          0.31,
+          style === 'neon' ? '#ff0876' : '#ff7924',
+          m.power * (0.36 + 0.28 * m.flicker),
+        )
         fire(c, m, mask)
       }
       if (id === 'tokyo') {
@@ -179,7 +206,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
           c.lineTo((x + 0.081 - 0.067 * v) % 1, v - 0.021)
         }
         c.stroke()
-        if (m.events[0] >= 0) commuter(c, m)
+        if (m.events[0] >= 0) commuter(c, m, style)
       }
       if (id === 'coast' || id === 'forest' || id === 'sakura') {
         c.fillStyle = '#fffcdc'
@@ -288,6 +315,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
         c.ellipse(p.x, p.y, (p.size * 0.22) / aspect, p.size * 0.41, p.angle, 0, TAU)
         c.fill()
       }
+      color?.(c, m.time)
       c.fillStyle = '#000'
       c.globalAlpha = 1 - m.brightness
       c.fillRect(0, 0, 1, 1)
@@ -295,6 +323,8 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
     },
     dispose() {
       art = null
+      color = undefined
+      fire = undefined
     },
   }
 }

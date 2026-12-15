@@ -52,7 +52,7 @@ vec3 medusa(vec2 q,float phase,float f,float depth,float power) {
 }
 
 vec3 renderWorld(vec2 uv) {
-  vec2 p=uStyle==1?brush(uv,1.51):uv;
+  vec2 p=uv;
   float t=uDrift;
   float sun=gauss((p-vec2(.43,-.1))*vec2(1.7,2.24));
   float ray=(p.x-.47)/(.47+p.y);
@@ -86,6 +86,6 @@ vec3 renderWorld(vec2 uv) {
     float f=i==8?.43:smoothstep(.15,.78,r.z);
     color+=medusa(q,phase,f,z*z,uPower);
   }
-  if(uStyle==1) color+=.075*vec3(.31,.71,.82)*value(p*423.);
+  if(uStyle==STYLE_PIXEL) color=pixelGlow(color);
   return color;
 }

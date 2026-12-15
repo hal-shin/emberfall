@@ -12,7 +12,7 @@ vec3 stars(vec2 coord,float count,float t,float sparkle){
   return tint*bright*(.72+.33*sin(t*r.z+r.w*8.))*1.84;
 }
 vec3 renderWorld(vec2 uv){
-  vec2 p=(uStyle==1?brush(uv,1.35):uv)-.5;
+  vec2 p=uv-.5;
   p.x*=1.777;
   float t=uDrift*.034;
   vec2 d=rot(p,.38+.085*noise3(vec3(1.,2.,t*.17)));
@@ -41,6 +41,6 @@ vec3 renderWorld(vec2 uv){
     color+=stars(star,32.+64.*z,uTime*.57,.64+.39*z)*(.46+.55*lane);
   }
   color+=meteor(uv);
-  if(uStyle==1) color+=.14*vec3(.72,.61,.81)*value(p*329.);
+  if(uStyle==STYLE_PIXEL) color=pixelGlow(color);
   return color;
 }

@@ -90,9 +90,6 @@ img {
   user-select: none;
   -webkit-user-drag: none;
 }
-.pixel {
-  image-rendering: pixelated;
-}
 .player {
   position: fixed;
   inset: 0;
@@ -1079,5 +1076,11 @@ h1 {
 @media (max-width: 365px) {
   .tools .tool.running svg {
     display: none;
+  }
+}
+
+@media (max-height: 689px) and (min-aspect-ratio: 1/1) {
+  .player:has(.panel-style) footer {
+    visibility: hidden;
   }
 }

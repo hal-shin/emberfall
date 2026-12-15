@@ -53,7 +53,7 @@ try {
       canvas.width = style === 'pixel' ? 384 : 1672
       canvas.height = style === 'pixel' ? 216 : 941
       for (let frame = 0; frame < seconds * 45; frame++) m.advance(1 / 45, 1 / 45)
-      painter.render(m, style, { x: 0, y: 0, w: 1, h: 1 })
+      painter.render(m, { x: 0, y: 0, w: 1, h: 1 })
       const error = gl.getError()
       if (error) throw Error(id + ' GL error ' + error)
       return canvas.toDataURL().split(',')[1]

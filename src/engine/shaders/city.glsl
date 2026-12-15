@@ -9,8 +9,8 @@ vec3 commuter(vec2 p,vec3 bg,float mask) {
   float car = fract(s);
   float edge = min(car,1.-car);
   float joint = smoothstep(.008,.018,edge);
-  float fx = uStyle==2 ? .002 : .009;
-  float fy = uStyle==2 ? .005 : .014;
+  float fx = uStyle==STYLE_PIXEL ? .002 : .009;
+  float fy = uStyle==STYLE_PIXEL ? .005 : .014;
   vec3 metal=mix(vec3(.11,.148,.242),vec3(.49,.515,.58),sat(y));
   vec3 ink=vec3(.036,.046,.105);
   float roof=range(.035,.097,fy,y);
@@ -41,6 +41,27 @@ vec3 commuter(vec2 p,vec3 bg,float mask) {
   across*=1.-smoothstep(.539,.549,p.y);
   vec2 lamps=vec2((s-.026)*7.1,(y-.649)*4.55);
   vec3 headlight=vec3(1.,.84,.59)*(gauss(lamps)*.87+gauss(lamps*3.25));
+  // The passing train shares the palette and texture of the city.
+  if(uStyle==STYLE_NEON) {
+    metal=mix(vec3(.018,.014,.138),vec3(.135,.19,.43),sat(y))*(.61+.39*joint);
+    metal+=vec3(.031,.756,.974)*roof*.86+vec3(1.,.042,.581)*band;
+    metal=mix(metal,ink,glass);
+    metal=mix(metal,mix(vec3(1.,.334,.648),vec3(.377,.98,1.),n)*(1.-.57*shade),win);
+    metal*=mix(.31,1.,joint);
+    headlight*=vec3(.65,1.14,1.9);
+  }
+  if(uStyle==STYLE_WASH) metal=mix(bg,metal,.81)+.115*(rand4(gl_FragCoord.xy).r-.5);
+  if(uStyle==STYLE_WOOD) {
+    metal=mix(vec3(.054,.124,.176),vec3(.476,.634,.643),metal.g);
+    metal=mix(metal,vec3(.799,.239,.098),band*joint);
+    metal=mix(metal,interior*vec3(1.,.977,.849),win)+.08*(rand4(gl_FragCoord.xy).r-.5);
+  }
+  if(uStyle==STYLE_PAPER) metal*=.96+.064*rand4(gl_FragCoord.xy).r-.33*doors;
+  if(uStyle==STYLE_GLASS) {
+    float shine=value(vec2(s*27.,y*7.));
+    metal*=vec3(.79,.865,1.68)*(.57+.83*shine);
+    metal+=win*vec3(.44,.25,.021);
+  }
   return mix(bg,metal,area*across)+headlight*across;
 }
 float streak(vec2 p,float density,float speed,float slant,float phase){
@@ -59,7 +80,7 @@ float streak(vec2 p,float density,float speed,float slant,float phase){
   return a*(1.-step(uPower*.89,n.z))*(.12+.88*n.w);
 }
 vec3 renderWorld(vec2 uv){
-  vec2 p=uStyle==1 ? brush(uv,.68) : uv;
+  vec2 p=uStyle==STYLE_OIL ? brush(uv,.68) : uv;
   vec3 color=pic(uv);
   vec3 m=region(uv);
   vec2 cells=p*vec2(115.,74.);

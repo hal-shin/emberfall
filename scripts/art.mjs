@@ -16,7 +16,7 @@ for (const file of paintings) {
     '-sharp_yuv',
     '-quiet',
     '-q',
-    file.endsWith('-pixel.png') ? '94' : '93',
+    file.endsWith('-pixel.png') ? '94' : /-(wood|wash|paper|glass|neon)\.png$/.test(file) ? '86' : '93',
     '-m',
     '5',
     join(source, file),

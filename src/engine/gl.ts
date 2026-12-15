@@ -1,10 +1,11 @@
-import type { SceneId, Style } from '../catalog.ts'
+import { styleIds, type SceneId, type Style } from '../catalog.ts'
 import { randomStream } from './weather.ts'
 import { makeMask } from './masks.ts'
 import type { Motion } from './motion.ts'
 
 import common from './shaders/common.glsl?raw'
 import main from './shaders/main.glsl?raw'
+import finish from './shaders/finish.glsl?raw'
 import fire from './shaders/fire.glsl?raw'
 import city from './shaders/city.glsl?raw'
 import coast from './shaders/coast.glsl?raw'
@@ -39,9 +40,15 @@ void main() {
 `
 type GL = WebGL2RenderingContext
 
+// Generate matching style names in every shader. The order in the gallery
+// can change without changing the meaning of a shader branch.
+const defines = styleIds
+  .map((id, index) => '#define STYLE_' + id.toUpperCase() + ' ' + index + '\n')
+  .join('')
+
 function compile(gl: GL, type: number, source: string) {
   const shader = gl.createShader(type)!
-  gl.shaderSource(shader, '#version 300 es\n' + source)
+  gl.shaderSource(shader, '#version 300 es\n' + defines + source)
   gl.compileShader(shader)
   return shader
 }
@@ -101,7 +108,7 @@ export type View = { x: number; y: number; w: number; h: number }
 
 export type Painter = {
   switchTo(motion: Motion, image: HTMLImageElement | null, style: Style): void
-  render(motion: Motion, style: Style, frame: View): void
+  render(motion: Motion, frame: View): void
   dispose(): void
 }
 
@@ -117,6 +124,48 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   const art = texture(gl, 0)
   const mask = texture(gl, 2)
+  // Only Film noir, Neon and the two fully generated worlds need
+  // a second pass. Draw the moving particles into the same image first, so
+  // even flying sparks and snow are printed in the selected medium.
+  const developed = program(gl, vertex, finish)
+  const surface = texture(gl, 3)
+  const buffer = gl.createFramebuffer()!
+  let targetWidth = 0,
+    targetHeight = 0
+  let style: Style = 'natural'
+  let useFinish = false
+  let generated = false
+
+  function beginFrame() {
+    const w = gl.drawingBufferWidth,
+      h = gl.drawingBufferHeight
+    gl.viewport(0, 0, w, h)
+    if (!useFinish) return
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer)
+    if (targetWidth === w && targetHeight === h) return
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, surface)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, surface, 0)
+    targetWidth = w
+    targetHeight = h
+  }
+
+  function finishFrame(m: Motion) {
+    if (!useFinish) return
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(developed.program)
+    const u = developed.use
+    gl.uniform1i(u('uScene'), 3)
+    gl.uniform1i(u('uNoise'), 1)
+    gl.uniform1i(u('uStyle'), styleIds.indexOf(style))
+    gl.uniform1i(u('uGenerated'), Number(generated))
+    gl.uniform1f(u('uTime'), m.time)
+    gl.uniform1f(u('uBrightness'), m.brightness)
+    gl.uniform2f(u('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+
   const particleData = new Float32Array(1024 * 6)
   const particleBuffer = gl.createBuffer()!
   const particles = gl.createVertexArray()!
@@ -129,17 +178,23 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
   gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16)
   gl.bindVertexArray(null)
   let current: ReturnType<typeof program>
-  function setCommon(prog: typeof current, m: Motion, style: Style, frame: View) {
+  function setCommon(prog: typeof current, m: Motion, frame: View) {
     const u = prog.use
     gl.useProgram(prog.program)
     gl.uniform4f(u('uFrame'), frame.w, frame.h, frame.x, frame.y)
     gl.uniform2f(u('uSize'), gl.drawingBufferWidth, gl.drawingBufferHeight)
-    gl.uniform1i(u('uStyle'), style === 'pixel' ? 2 : style === 'oil' ? 1 : 0)
-    gl.uniform1f(u('uBrightness'), m.brightness)
+    gl.uniform1i(u('uStyle'), styleIds.indexOf(style))
+    gl.uniform1f(u('uBrightness'), useFinish ? 1 : m.brightness)
   }
   return {
-    switchTo(m, image, style) {
+    switchTo(m, image, nextStyle) {
       const id = m.scene.id
+      style = nextStyle
+      generated = !image
+      useFinish =
+        style === 'noir' ||
+        style === 'neon' ||
+        (generated && ['oil', 'wood', 'wash', 'paper', 'glass'].includes(style))
       if (!programs.has(id)) programs.set(id, program(gl, vertex, common + sources[id] + main))
       current = programs.get(id)!
       gl.useProgram(current.program)
@@ -158,9 +213,9 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       gl.uniform1i(u('uNoise'), 1)
       gl.uniform1i(u('uMask'), 2)
     },
-    render(m, style, frame) {
-      gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
-      setCommon(current, m, style, frame)
+    render(m, frame) {
+      beginFrame()
+      setCommon(current, m, frame)
       const u = current.use
       const w = m.weather
       gl.uniform4f(u('uWeather'), w.wind, w.intensity, w.movement, w.detail)
@@ -176,8 +231,8 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       gl.uniform1f(u('uMotion'), m.motion)
       gl.uniform1i(u('uTall'), m.tall ? 1 : 0)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
-      if (!m.particles.length) return
-      setCommon(points, m, style, frame)
+      if (!m.particles.length) return finishFrame(m)
+      setCommon(points, m, frame)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       gl.bindVertexArray(particles)
@@ -196,11 +251,15 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       if (n) gl.drawArrays(gl.POINTS, 0, n / 6)
       gl.bindVertexArray(null)
       gl.disable(gl.BLEND)
+      finishFrame(m)
     },
     dispose() {
       gl.deleteTexture(art)
       gl.deleteTexture(noise)
       gl.deleteTexture(mask)
+      gl.deleteTexture(surface)
+      gl.deleteFramebuffer(buffer)
+      gl.deleteProgram(developed.program)
       gl.deleteBuffer(screenTriangle)
       gl.deleteBuffer(particleBuffer)
       gl.deleteVertexArray(particles)

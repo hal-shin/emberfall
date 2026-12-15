@@ -26,6 +26,15 @@ void main(){
     col=kind<4.5?vec3(1.,.953,.53):vec3(.66,.9,1.);
     a*=(exp(-d*d*29.)+.57*exp(-d*d*4.));
   }
-  if(uStyle==2) a=ceil(a*3.-.06)/3.;
+  if(uStyle==STYLE_NEON) {
+    if(kind<1.5) col=mix(vec3(1.,.086,.57),vec3(1.,.947,.636),a);
+    else if(kind>2.5 && kind<3.5) col=mix(vec3(1.,.061,.56),vec3(.51,.788,1.),c*.5+.5);
+    else col=mix(col,vec3(.37,.905,1.),.63);
+  }
+  if(uStyle==STYLE_WOOD || uStyle==STYLE_PAPER || uStyle==STYLE_GLASS) {
+    a=smoothstep(.052,.32,a)*opacity;
+    if(uStyle==STYLE_WOOD) col=mix(col,vec3(1.,.84,.589),.32);
+  }
+  if(uStyle==STYLE_PIXEL) a=ceil(a*3.-.06)/3.;
   result=vec4(col*uBrightness,clamp(a,0.,1.));
 }

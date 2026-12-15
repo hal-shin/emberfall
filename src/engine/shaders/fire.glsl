@@ -1,6 +1,10 @@
 // A stack of turbulent flame sheets. Height is measured up from the fuel.
 // The expanding plume carries longer wavelengths faster than the tiny eddies.
 // The heat itself drives both emissivity and transmittance through each sheet.
+bool graphicFire() {
+  return uStyle==STYLE_WOOD || uStyle==STYLE_PAPER || uStyle==STYLE_GLASS;
+}
+
 vec2 sheet(vec2 p, float t, float layer, float breadth) {
   float y = max(0., p.y);
   vec3 q = vec3(p*vec2(3.5,3.65)-vec2(layer*11.,t*3.6),.94*t+layer*7.);
@@ -17,6 +21,7 @@ vec2 sheet(vec2 p, float t, float layer, float breadth) {
   float taper = pow(abs(x),1.38)*(1.10+.68*y)/breadth;
   float plume = fuel*stretch-taper-w.y;
   float tongues = (rip-.5)*1.84+(grain-.5)*.14;
+  if(graphicFire()) tongues = (rip-.5)*1.64;
   float heat = plume + tongues;
   float vertical = smoothstep(-.05,.1,p.y)*(1.-smoothstep(.8,1.23,y));
   float opacity = smoothstep(-.075,.119,heat)*vertical*(1.-smoothstep(.94,1.13,abs(p.x)));
@@ -25,7 +30,7 @@ vec2 sheet(vec2 p, float t, float layer, float breadth) {
 
 vec3 burn(vec3 color,vec2 density,float heatScale) {
   float heat = density.y*heatScale;
-  if (uStyle==2) {
+  if (uStyle==STYLE_PIXEL) {
     // Cluster the tongues into distinct red, orange, gold and ivory shapes.
     // Routing density into the ramp avoids translucent fog in front of logs.
     float level = heat + .13*density.x;
@@ -39,13 +44,53 @@ vec3 burn(vec3 color,vec2 density,float heatScale) {
     float alpha=floor(4.*sat((density.x-.19)*1.38)+.5)*.25;
     return mix(color,ink,alpha);
   }
+  if (graphicFire()) {
+    float alpha = smoothstep(.16,.49,density.x);
+    float level = max(0.,heat + .146*density.x);
+    float grain = rand4(gl_FragCoord.xy).r - .5;
+    vec3 paint;
+    if (uStyle==STYLE_PAPER) {
+      // Offset rims give each cut shape a lit edge and a strip of shadow.
+      float layer=min(level*3.48,3.85);
+      vec3 cuts[4]=vec3[4](vec3(.912,.221,.085),vec3(1.,.47,.066),
+                            vec3(1.,.735,.145),vec3(1.,.923,.53));
+      float bevel=.136*exp(-fract(layer)*10.)-.192*exp((fract(layer)-1.)*9.);
+      paint=cuts[int(layer)]*(1.+bevel)+.064*grain;
+    } else if(uStyle==STYLE_GLASS) {
+      float marble=value(gl_FragCoord.xy*.061+vec2(1.3,-.42*uTime));
+      float band=min(3.7,level*3.57+.15*marble);
+      float seam=1.-smoothstep(.008,.071,abs(fract(band+.5)-.5));
+      vec3 glass[4]=vec3[4](vec3(1.,.094,.015),vec3(1.,.423,.014),
+                             vec3(1.,.772,.04),vec3(1.,.977,.542));
+      paint=glass[int(band)]*(.82+.38*marble)+.059*grain;
+      paint=mix(paint,vec3(.15,.032,.044),seam*.84);
+    } else {
+      paint=mix(vec3(.906,.235,.063),vec3(.985,.542,.135),smoothstep(.228,.265,level));
+      paint=mix(paint,vec3(1.,.813,.384),smoothstep(.502,.539,level));
+      paint=mix(paint,vec3(1.,.927,.706),smoothstep(.788,.825,level));
+      paint=mix(vec3(.192,.106,.107),paint,smoothstep(.272,.539,density.x))+.09*grain;
+    }
+    return mix(color,paint,alpha);
+  }
   vec3 red = vec3(1.,.232,.013);
   vec3 gold = vec3(1.,.65,.127);
   vec3 hot = vec3(1.,.961,.631);
   vec3 flame = mix(red,gold,smoothstep(.0,.35,heat));
   flame = mix(flame,hot,smoothstep(.21,.75,heat));
   flame = mix(flame,vec3(1.,.999,.92),smoothstep(.76,1.19,heat));
-  if(uStyle==1){
+  if(uStyle==STYLE_NEON) {
+    flame=mix(vec3(.972,.006,.508),vec3(1.,.213,.206),smoothstep(.015,.35,heat));
+    flame=mix(flame,vec3(1.,.675,.212),smoothstep(.17,.59,heat));
+    flame=mix(flame,vec3(1.,.935,.738),smoothstep(.49,.91,heat));
+    flame+=vec3(.16,.016,.31)*(1.-smoothstep(.016,.127,heat));
+  }
+  if(uStyle==STYLE_WASH) {
+    float grain=rand4(gl_FragCoord.xy).r;
+    float rim=1.-smoothstep(.0,.12,heat);
+    flame=mix(flame,vec3(1.,.876,.715),.16)+.15*(grain-.5)-.11*rim;
+    return mix(color,flame,pow(density.x,.81)*(.75+.23*grain));
+  }
+  if(uStyle==STYLE_OIL){
     flame = floor(flame*7.)/7.+vec3(.034,.038,.02);
     flame += (value(gl_FragCoord.xy*.45)-.5)*vec3(.19,.19,.1);
   }
@@ -72,7 +117,7 @@ vec3 renderWorld(vec2 uv){
   vec3 mask=region(uv);
   vec2 samplePos=uv;
   float hotAir=exp(-1.62*x2 - 2.85*sq(p.y-.88))*uMotion;
-  if(hotAir>.005 && uStyle!=2) {
+  if(hotAir>.005 && uStyle!=STYLE_PIXEL && !graphicFire()) {
     vec2 thermal=rand4(uv*vec2(92.,42.)+vec2(uSeed,t*17.)).rg-.5;
     samplePos += hotAir*thermal*vec2(.0031,.0027)*strength;
   }
@@ -82,7 +127,7 @@ vec3 renderWorld(vec2 uv){
   if(mask.r>.001) {
     float w=waves(uv,uDrift*.58);
     float reflection=exp(-sq(p.x*1.75+w*.91))*smoothstep(.02,.48,abs(w));
-    color+=mask.r*reflection*vec3(.57,.195,.068)*bright;
+    color+=mask.r*reflection*(uStyle==STYLE_NEON?vec3(.57,.064,.30):vec3(.57,.195,.068))*bright;
   }
   // A veil of cool mist skims the tree line.
   float level = uTall?.331:.478;
@@ -102,7 +147,7 @@ vec3 renderWorld(vec2 uv){
   color+=gauss(tent)*vec3(.085,.041,.008)*uFlicker*color.r;
 #endif
   float light = exp(-.59*x2-.99*sq(p.y-.12));
-  vec3 warmth=vec3(1.,.35,.062);
+  vec3 warmth=uStyle==STYLE_NEON ? vec3(1.,.058,.467):vec3(1.,.35,.062);
   color+=mask.b*warmth*bright*(.043+.13*color.r)*(.55+uFlicker)*(1.-mask.g*.79);
   color*=1.+mask.b*(uFlicker-.47)*.28;
   color+=warmth*light*bright*.142*(1.-mask.g*.79);
@@ -114,11 +159,11 @@ vec3 renderWorld(vec2 uv){
   }
   if(abs(p.x)>1.8 || p.y < -.24 || p.y>2. || uPower<.001) return color;
   vec2 b=p;
-  if(uStyle==1) b+=(brush(uv,1.25)-uv)*vec2(1.,-1.)/extent*1.44;
+  if(uStyle==STYLE_OIL) b+=(brush(uv,1.25)-uv)*vec2(1.,-1.)/extent*1.44;
   float glow=exp(-2.1*x2-3.45*y2);
-  color+=vec3(1.,.294,.014)*glow*bright*.21*(1.-mask.g*.76);
+  color+=(uStyle==STYLE_NEON?vec3(1.,.049,.35):vec3(1.,.294,.014))*glow*bright*.21*(1.-mask.g*.76);
   // Transparent, drifting combustion products above the fire.
-  if (p.y>.52 && uStyle!=2) {
+  if (p.y>.52 && uStyle!=STYLE_PIXEL && !graphicFire()) {
     float smoke=turbulence(vec3(b*vec2(1.1,2.79)-vec2(0.,t*1.22),.21*t));
     color=mix(color,vec3(.555,.496,.48),.15*smoke*gauss((b-vec2(.05,.95))*vec2(1.16,2.4))*bright);
   }

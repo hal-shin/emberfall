@@ -81,12 +81,14 @@ async function frame(page: Page) {
     ctx.drawImage(element, 0, 0, c.width, c.height)
     const data = ctx.getImageData(0, 0, c.width, c.height).data
     let hash = 0,
-      energy = 0
+      energy = 0,
+      chroma = 0
     for (let i = 0; i < data.length; i += 4) {
       hash = Math.imul(hash ^ data[i] ^ (data[i + 1] << 8) ^ (data[i + 2] << 16), 16777619)
       energy += data[i] + data[i + 1] + data[i + 2]
+      chroma += Math.abs(data[i] - data[i + 1]) + Math.abs(data[i + 1] - data[i + 2])
     }
-    return { hash, energy }
+    return { hash, energy, chroma }
   })
 }
 async function rms(page: Page) {
@@ -300,6 +302,110 @@ test('Pixel art keeps a crisp integer grid and remembers its size for each scene
   await expect(button(page, 'Chunky')).toHaveCount(0)
 })
 
+test('the style gallery previews this scene and accepts a TV remote without changing the mix', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await open(page)
+  await button(page, 'Tokyo Rain').click()
+  await page.keyboard.press('v')
+  const box = page.getByRole('group', { name: 'Art styles' })
+  await expect(box.getByRole('button')).toHaveCount(styleIds.length)
+  await expect
+    .poll(() =>
+      box
+        .locator('img')
+        .evaluateAll(
+          (nodes) =>
+            new Set(
+              nodes
+                .filter((node) => node instanceof HTMLImageElement && node.naturalWidth > 0)
+                .map((node) => node.getAttribute('src')),
+            ).size,
+        ),
+    )
+    .toBe(styleIds.length)
+  await expect(button(page, 'Realistic')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(button(page, 'Woodblock')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(button(page, 'Watercolor')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(button(page, 'Stained glass')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(stage(page)).toHaveAttribute('data-style', 'glass')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await closePanel(page)
+  await button(page, 'Sound mixer').click()
+  await expect(page.getByRole('slider', { name: 'Master volume' })).toHaveValue('56')
+  await button(page, 'Save mix').click()
+  await page.getByLabel('Mix name').fill('Night glass')
+  await button(page, 'Save mix').click()
+  await closePanel(page)
+  await button(page, 'Visual style').click()
+  await button(page, 'Woodblock').click()
+  await closePanel(page)
+  await button(page, 'Library').click()
+  await page.getByRole('button', { name: /^Night glass/ }).click()
+  await expect(stage(page)).toHaveAttribute('data-style', 'glass')
+  await audible(page)
+})
+
+test('nine styles fit the picker from small phones to TV without shifting the choices', async ({
+  page,
+}) => {
+  await open(page)
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [667, 375],
+    [844, 390],
+    [1024, 768],
+    [1280, 720],
+    [1440, 900],
+    [1536, 864],
+    [2000, 1255],
+    [3840, 2160],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await button(page, 'Visual style').click()
+    await button(page, 'Pixel art').click()
+    await expect(stage(page)).toHaveAttribute('data-style', 'pixel')
+    const panel = page.getByRole('dialog')
+    await expect(panel).toBeInViewport({ ratio: 0.99 })
+    await expect(button(page, 'Film noir')).toBeInViewport({ ratio: 0.99 })
+    const failures = await panel.evaluate((root) =>
+      Array.from(
+        root.querySelectorAll('.style-choice,.styles-grid,.panel-inner,.group-heading,.pixel-size'),
+      )
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.className),
+    )
+    expect(failures, width + 'x' + height).toEqual([])
+    if (height >= 720) {
+      const scroll = await panel
+        .locator('.panel-inner')
+        .evaluate((el) => el.scrollHeight - el.clientHeight)
+      expect(scroll, width + 'x' + height).toBeLessThanOrEqual(1)
+    }
+    const y = (await button(page, 'Pixel art').boundingBox())!.y
+    await button(page, 'Stained glass').click()
+    await expect(stage(page)).toHaveAttribute('data-style', 'glass')
+    const changed = (await button(page, 'Pixel art').boundingBox())!.y
+    expect(Math.abs(y - changed)).toBeLessThan(3)
+    await closePanel(page)
+    const overlap = await page.evaluate(() => {
+      const transport = document.querySelector('.transport')!.getBoundingClientRect()
+      const sound = document.querySelector('.scene-tool.sound')!.getBoundingClientRect()
+      const style = document.querySelector('.scene-tool.style')!.getBoundingClientRect()
+      return (
+        style.right > window.innerWidth + 1 || (sound.x > transport.x && sound.x < transport.right - 2)
+      )
+    })
+    expect(overlap, width + '×' + height).toBeFalsy()
+  }
+})
+
 test('all scenes and styles are distinct, moving, selectable and retain brightness', async ({
   page,
 }) => {
@@ -317,6 +423,8 @@ test('all scenes and styles are distinct, moving, selectable and retain brightne
       await expect(stage(page)).toHaveAttribute('data-scene', scene.id)
       const before = await frame(page)
       expect(before.energy).toBeGreaterThan(75000)
+      if (style === 'noir') expect(before.chroma).toBe(0)
+      else expect(before.chroma).toBeGreaterThan(100)
       expect(hashes.has(before.hash)).toBeFalsy()
       hashes.add(before.hash)
       await expect.poll(async () => (await frame(page)).hash).not.toEqual(before.hash)
@@ -356,6 +464,19 @@ test('software fallback draws and plays even without worklets or WebGL', async (
     const f = await frame(page)
     await expect.poll(async () => (await frame(page)).hash).not.toBe(f.hash)
   }
+  // Hold time still so these comparisons test the rendering medium itself.
+  await button(page, 'Pause').click()
+  await button(page, 'Visual style').click()
+  const hashes = new Set<number>()
+  for (const id of styleIds) {
+    await button(page, styles[id]).click()
+    await expect(stage(page)).toHaveAttribute('data-style', id)
+    const image = await frame(page)
+    expect(image.energy).toBeGreaterThan(75000)
+    if (id === 'noir') expect(image.chroma).toBe(0)
+    hashes.add(image.hash)
+  }
+  expect(hashes.size).toBe(styleIds.length)
 })
 
 test('controls fit small, tall and wide viewports without horizontal document scrolling', async ({

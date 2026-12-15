@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Download, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
 import { sceneById, styleIds, styles, thumbnail } from '../catalog.ts'
 import { activeMix, defaults, get, set, updateMix, usePlayer, type Panel } from '../state.ts'
@@ -8,6 +8,24 @@ import { Mixer } from './Mixer.tsx'
 import { Library } from './Saved.tsx'
 import { pixelSizes } from '../engine/pixels.ts'
 
+// Keep TV remote arrows in the gallery while a swatch has focus. Moving
+// focus is instant and OK applies the choice without skipping a scene.
+function navigateChoices(event: KeyboardEvent<HTMLDivElement>, columns: number) {
+  const step: Record<string, number> = {
+    ArrowRight: 1,
+    ArrowLeft: -1,
+    ArrowUp: -columns,
+    ArrowDown: columns,
+  }
+  const delta = step[event.key]
+  if (!delta || !(event.target instanceof HTMLButtonElement)) return
+  const buttons = Array.from(event.currentTarget.querySelectorAll('button'))
+  const next = (buttons.indexOf(event.target) + delta + buttons.length) % buttons.length
+  event.preventDefault()
+  event.stopPropagation()
+  buttons[next].focus()
+}
+
 function Visuals() {
   const state = usePlayer()
   const { scene, style, rotate } = state
@@ -15,7 +33,12 @@ function Visuals() {
   const effect = sceneById(scene).effect
   return (
     <>
-      <div className="styles-grid">
+      <div
+        className="styles-grid"
+        role="group"
+        aria-label="Art styles"
+        onKeyDown={(e) => navigateChoices(e, 3)}
+      >
         {styleIds.map((id) => (
           <button
             type="button"
@@ -25,7 +48,7 @@ function Visuals() {
             onClick={() => set({ style: id })}
           >
             <span>
-              <img className={id === 'pixel' ? 'pixel' : ''} src={thumbnail(scene, id)} alt="" />
+              <img src={thumbnail(scene, id)} alt="" />
               {style === id && (
                 <i>
                   <Check size={13} strokeWidth={3} />
@@ -37,35 +60,42 @@ function Visuals() {
         ))}
       </div>
       <div className="group-heading">
-        <h3>{sceneById(scene).name}</h3>
+        {style === 'pixel' ? (
+          <div
+            className="pixel-size"
+            role="group"
+            aria-label="Pixel size"
+            onKeyDown={(e) => navigateChoices(e, 1)}
+          >
+            <span>Pixel size</span>
+            <div>
+              {pixelSizes.map((size) => (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={(mix.pixelSize ?? 'Fine') === size}
+                  onClick={() => updateMix({ pixelSize: size })}
+                >
+                  {size}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <h3>{sceneById(scene).name}</h3>
+        )}
         <button
-          className="text-link small"
+          aria-label="Reset"
+          className="text-link small reset-visuals"
           onClick={() => {
             const { strength, brightness } = defaults(scene)
             updateMix({ strength, brightness, ...(style === 'pixel' && { pixelSize: undefined }) })
           }}
         >
           <RotateCcw size={14} />
-          Reset
+          <span>Reset</span>
         </button>
       </div>
-      {style === 'pixel' && (
-        <div className="pixel-size" role="group" aria-label="Pixel size">
-          <span>Pixel size</span>
-          <div>
-            {pixelSizes.map((size) => (
-              <button
-                key={size}
-                type="button"
-                aria-pressed={(mix.pixelSize ?? 'Fine') === size}
-                onClick={() => updateMix({ pixelSize: size })}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="adjust">
         <span>{effect}</span>
         <Fader label={effect} value={mix.strength} onChange={(strength) => updateMix({ strength })} />
@@ -260,7 +290,9 @@ export function PanelView({ panel }: { panel: Panel }) {
   useEffect(() => {
     const target = root.current
     const active = document.activeElement
-    if (active?.matches(':focus-visible') || active === document.body)
+    const selected = target?.querySelector<HTMLButtonElement>('.style-choice[aria-pressed="true"]')
+    if (selected) selected.focus({ preventScroll: true })
+    else if (active?.matches(':focus-visible') || active === document.body)
       target?.focus({ preventScroll: true })
     return () => {
       if (!get().panel && active instanceof HTMLElement && active !== document.body)

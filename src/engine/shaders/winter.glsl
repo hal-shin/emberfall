@@ -1,5 +1,5 @@
 vec3 renderWorld(vec2 uv) {
-  vec2 p=uStyle==1 ? brush(uv,1.) : uv;
+  vec2 p=uStyle==STYLE_OIL ? brush(uv,1.) : uv;
   vec3 color=pic(uv);
   float t=uDrift;
   // The chimney plume follows the changing breeze and diffuses into cold air.

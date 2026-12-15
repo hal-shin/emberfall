@@ -13,9 +13,22 @@ For a trip or a screen without a server, click the **Emberfall** wordmark and ch
 ## Make a mix
 
 - **Sounds** lets you layer up to six sounds. Select the name of a layer to swap it, or adjust its level and mute it independently. Try a little pink noise behind the rain. Turn on **Keep sounds across scenes** to carry one mix through the gallery. Turn it off to restore each scene’s own sounds.
-- **Visual style** offers Realistic, Van Gogh, and Pixel art for every scene. For Pixel art, choose Fine, Classic, or Chunky. Each scene remembers its pixel size, and shared mixes include it. Set brightness and the scene’s main effect, such as flame height or snowfall. Change scenes automatically every 5, 15, 30, or 60 minutes. Rotation waits while a panel is open.
+- **Visual style** opens nine previews for the current scene. Choose a style, adjust brightness and the main effect, or rotate scenes every 5, 15, 30, or 60 minutes. Rotation waits while a panel is open.
+- **Pixel art** defaults to Fine. Choose Classic or Chunky for bigger pixels. Each scene remembers its pixel size, and saved and shared mixes include it.
 - **Library** holds favorites and named mixes. A mix saves the picture, style, effect strength, brightness, layers, and individual levels. You can rename, replace, and delete saved mixes. Changes live in this browser’s local storage, which can be separate for each address and offline file.
 - **Sleep timer** accepts 1 to 720 minutes. With **Wind down** on, the motion eases over the last ten minutes or the last half of a shorter timer, whichever is shorter. Picture and sound fade to black and silence. Tap to wake the controls. Press Play when you want to start again.
+
+### Try a style
+
+Press **V** to open the picker. With a style in focus, the arrow keys move between previews and Enter applies one. The scene and the sound continue while you compare.
+
+| [Realistic](http://localhost:4187/#tokyo/natural) | [Van Gogh](http://localhost:4187/#tokyo/oil) | [Pixel art](http://localhost:4187/#tokyo/pixel) |
+| --- | --- | --- |
+| ![Tokyo Rain](public/thumbs/tokyo-natural.webp) | ![Tokyo in oils](public/thumbs/tokyo-oil.webp) | ![Pixel skyline](public/thumbs/tokyo-pixel.webp) |
+| **[Woodblock](http://localhost:4187/#tokyo/wood)** | **[Watercolor](http://localhost:4187/#tokyo/wash)** | **[Paper cut](http://localhost:4187/#tokyo/paper)** |
+| ![Indigo woodblock print](public/thumbs/tokyo-wood.webp) | ![Washed ink and color](public/thumbs/tokyo-wash.webp) | ![Layered paper](public/thumbs/tokyo-paper.webp) |
+| **[Neon](http://localhost:4187/#tokyo/neon)** | **[Stained glass](http://localhost:4187/#tokyo/glass)** | **[Film noir](http://localhost:4187/#tokyo/noir)** |
+| ![Electric night](public/thumbs/tokyo-neon.webp) | ![Leaded glass](public/thumbs/tokyo-glass.webp) | ![Black and white film](public/thumbs/tokyo-noir.webp) |
 
 ### Try a scene
 
@@ -77,7 +90,7 @@ pnpm dev
 
 - `pnpm check` type-checks the app. `pnpm test` exercises the model, timing, particles, settings, links, and audio.
 - `pnpm build` creates the static site in `.work/dist`, including the offline download. `pnpm portable` also places `Emberfall.html` at the project root.
-- `pnpm thumbnails` rebuilds the gallery from real frames using Chrome and `cwebp`. Only this capture process fixes the scene seed and clock.
+- `pnpm thumbnails` rebuilds the gallery from real frames using Chrome and `cwebp`. Pass style IDs to regenerate a subset, for example `pnpm thumbnails wood glass`. Only this capture process fixes the scene seed and clock.
 - `node scripts/benchmark.mjs` measures audio rendering in 128-frame blocks for silence, fire, six layers, and a stress test with all 14 voices.
 - `node scripts/levels.mjs` uses FFmpeg to measure the loudness of three different one-minute runs of every default mix at the initial master volume.
 

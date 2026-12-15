@@ -19,7 +19,17 @@ export const sounds = {
 } as const
 export type SoundId = keyof typeof sounds
 export const soundIds = Object.keys(sounds) as SoundId[]
-export const styles = { natural: 'Realistic', oil: 'Van Gogh', pixel: 'Pixel art' } as const
+export const styles = {
+  natural: 'Realistic',
+  oil: 'Van Gogh',
+  pixel: 'Pixel art',
+  wood: 'Woodblock',
+  wash: 'Watercolor',
+  paper: 'Paper cut',
+  neon: 'Neon',
+  glass: 'Stained glass',
+  noir: 'Film noir',
+} as const
 export type Style = keyof typeof styles
 export const styleIds = Object.keys(styles) as Style[]
 export type Mix = Partial<Record<SoundId, number>>
@@ -146,6 +156,6 @@ export const thumbnail = (scene: SceneId, style: Style) =>
 export function backdrop(scene: SceneId, style: Style, tall = false) {
   if (scene === 'galaxy' || scene === 'jellies') return null
   const variant = tall && scene === 'alpine' ? '-tall' : ''
-  const illustrated = style === 'pixel' || (style === 'oil' && scene !== 'aurora')
+  const illustrated = style !== 'natural' && style !== 'noir' && !(style === 'oil' && scene === 'aurora')
   return asset('/art/' + scene + variant + (illustrated ? '-' + style : '') + '.webp')
 }

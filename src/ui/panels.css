@@ -297,29 +297,36 @@ h3,
 .styles-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 14px;
-  padding: 7px 0 17px;
+  gap: 13px 14px;
+  padding: 7px 0 15px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 13px;
+  margin-bottom: 8px;
 }
 .style-choice {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  font-size: 14px;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 480;
   min-width: 0;
+  line-height: 1.28;
+  white-space: nowrap;
+}
+.style-choice:focus-visible {
+  border-radius: 8px;
+  outline-offset: 6px;
 }
 .style-choice > span {
   overflow: hidden;
   display: block;
   position: relative;
-  aspect-ratio: 1.48;
+  aspect-ratio: 1.8;
   width: 100%;
   border-radius: 8px;
   box-shadow: 0 0 0 1px #fff2;
 }
 .style-choice img {
-  transform: scale(1.08);
+  transform: scale(1.12);
   position: absolute;
   inset: 0;
   width: 100%;
@@ -350,13 +357,21 @@ h3,
 .style-choice i svg {
   stroke-width: 2.8;
 }
+.panel-style .reset-visuals:last-child {
+  margin-right: 0;
+  padding-right: 0;
+}
+.panel-style .group-heading {
+  min-height: 44px;
+  gap: 6px;
+}
 .pixel-size {
   display: flex;
-  gap: 10px;
+  gap: 13px;
   align-items: center;
-  justify-content: space-between;
-  margin: 3px 0 6px;
   font-size: 14px;
+  font-weight: 520;
+  white-space: nowrap;
 }
 .pixel-size div {
   display: flex;
@@ -367,7 +382,7 @@ h3,
 }
 .pixel-size button {
   min-height: 32px;
-  padding: 0 12px;
+  padding: 0 9px;
   border-radius: 7px;
   color: var(--muted);
   font-size: 13px;
@@ -378,8 +393,22 @@ h3,
   box-shadow: inset 0 0 0 1px #ffab6a46;
 }
 @media (max-width: 375px) {
+  .pixel-size {
+    gap: 8px;
+    font-size: 13px;
+  }
   .pixel-size button {
-    padding: 0 8px;
+    padding: 0 7px;
+  }
+  .pixel-size + .reset-visuals span {
+    display: none;
+  }
+  .pixel-size + .reset-visuals {
+    justify-content: center;
+    min-width: 38px;
+  }
+  .style-choice {
+    font-size: 12.5px;
   }
 }
 @media (hover: hover) {
@@ -399,7 +428,8 @@ h3,
   font-size: 14px;
 }
 .panel-style .panel-actions {
-  margin-top: 12px;
+  padding-top: 12px;
+  margin-top: 9px;
   font-size: 14px;
 }
 .select {
@@ -648,10 +678,10 @@ h3,
     height: 17px;
   }
   .styles-grid {
-    gap: 15px;
+    gap: 12px;
   }
-  .style-choice span {
-    max-height: 130px;
+  .style-choice > span {
+    max-height: 72px;
   }
   .text-link {
     min-height: 40px;
@@ -784,4 +814,76 @@ h3,
 .panel-library .panel-actions:has(.text-link:only-child) {
   padding-top: 10px;
   margin-bottom: -6px;
+}
+
+/* Leave all nine swatches visible at laptop heights. The adjustment row
+   stays in the same place when the three pixel sizes become available. */
+@media (max-height: 896px), (min-width: 1850px) and (max-height: 975px) {
+  .panel-style .styles-grid {
+    gap: 11px 12px;
+    margin-bottom: 6px;
+    padding-bottom: 12px;
+  }
+  .panel-style .style-choice {
+    gap: 5px;
+  }
+  .panel-style .style-choice > span {
+    max-height: clamp(43px, 6.2dvh, 54px);
+  }
+  .panel-style .adjust {
+    min-height: 38px;
+  }
+  .panel-style .panel-actions {
+    margin-top: 6px;
+    padding-top: 9px;
+  }
+  .panel-style .panel-inner {
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 800px) and (min-aspect-ratio: 1/1) {
+  .panel.panel-style {
+    bottom: clamp(18px, 100dvh - 516px, var(--control-top));
+    max-height: calc(100dvh - 36px);
+  }
+  .panel-style .panel-heading {
+    padding: 6px var(--pad) 3px;
+  }
+}
+@media (max-height: 670px) and (max-aspect-ratio: 4/5) {
+  .panel.panel-style {
+    max-height: min(76dvh, 470px);
+  }
+}
+@media (pointer: coarse) {
+  .panel-style .group-heading {
+    min-height: 48px;
+  }
+}
+
+@media (min-height: 690px) and (max-height: 746px) and (min-aspect-ratio: 1/1) {
+  .panel.panel-style {
+    bottom: var(--control-top);
+  }
+  .panel-style .style-choice > span {
+    max-height: 40px;
+  }
+  .panel-style .styles-grid {
+    row-gap: 8px;
+    padding: 5px 0 9px;
+    margin-bottom: 4px;
+  }
+  .panel-style .panel-inner {
+    padding-bottom: 12px;
+  }
+  .panel-style .group-heading {
+    min-height: 40px;
+  }
+  .panel-style .adjust {
+    min-height: 36px;
+  }
+  .panel-style .panel-actions {
+    margin-top: 4px;
+    padding-top: 6px;
+  }
 }

@@ -2,7 +2,7 @@ vec3 renderWorld(vec2 uv) {
   float t=uDrift;
   vec3 zones=region(uv);
   float rain=uPower/.65;
-  vec2 pos = uStyle==1 ? brush(uv,.78) : uv;
+  vec2 pos = uStyle==STYLE_OIL ? brush(uv,.78) : uv;
   vec3 color=pic(uv);
 #ifdef FOREST
   float bend = value(vec2(uv.x*37.+.4*t,uv.y*11.))-.5;

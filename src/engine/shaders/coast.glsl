@@ -3,7 +3,7 @@ float gull(vec2 z,float a,float k){
   return (1.-smoothstep(.024,.15,abs(y)))*(1.-smoothstep(.42,1.,abs(z.x)))*k;
 }
 vec3 renderWorld(vec2 uv) {
-  vec2 p=uStyle==1 ? brush(uv,.62) : uv;
+  vec2 p=uStyle==STYLE_OIL ? brush(uv,.62) : uv;
   float t=uDrift;
   vec3 color=pic(uv);
   vec3 m=region(uv);

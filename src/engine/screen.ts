@@ -249,7 +249,7 @@ export function mountScreen(stage: HTMLElement) {
     }
     lastDraw = now
     dirty = false
-    painter.render(current, style, size)
+    painter.render(current, size)
   }
 
   function render(now: number) {

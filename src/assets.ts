@@ -3,8 +3,11 @@ declare global {
     emberfallAsset?: (path: string) => string
   }
 }
+declare const __MEDIA_REVISIONS__: Record<string, string>
+const revisions = typeof __MEDIA_REVISIONS__ === 'undefined' ? {} : __MEDIA_REVISIONS__
 
-/** Only the offline package installs this resolver. The hosted app uses normal URLs. */
+/** Only the offline package installs a resolver, keyed by unversioned paths. */
 export function asset(path: string) {
-  return typeof window !== 'undefined' && window.emberfallAsset ? window.emberfallAsset(path) : path
+  if (typeof window !== 'undefined' && window.emberfallAsset) return window.emberfallAsset(path)
+  return revisions[path] ? path + '?v=' + revisions[path] : path
 }

@@ -63,7 +63,7 @@ float turbulence(vec3 p){
 vec3 pic(vec2 p) {
   // The pixel illustration has deliberate hard ramps and single-cell highlights.
   // Never average it against a smaller mip level when sampling a pixel cell.
-  if(uStyle==2) return textureLod(uImage,p,0.).rgb;
+  if(uStyle==STYLE_PIXEL) return textureLod(uImage,p,0.).rgb;
   return textureGrad(uImage,p,vec2(uFrame.x/uSize.x,0.),vec2(0.,-uFrame.y/uSize.y)).rgb;
 }
 vec3 region(vec2 p){return texture(uMask,p).rgb;}
@@ -95,10 +95,13 @@ vec3 water(vec2 uv, vec3 color, float amount, float size, float time) {
     ripple=sin(254.*d)*intensity;
     offset+=ripple*pos*vec2(.0021,.010)/max(.021,r);
   }
+  if (uStyle==STYLE_GLASS) offset*=.23;
+  if (uStyle==STYLE_WOOD || uStyle==STYLE_PAPER) offset*=.59;
   vec3 current=pic(uv+offset);
   current+=vec3(.36,.42,.45)*ripple;
   current*=1.+amp*(w*.32+.09*h);
   current+=vec3(.33,.5,.59)*smoothstep(.28,.49,w)*.37*amp;
+  if(uStyle==STYLE_GLASS) current+=current*smoothstep(.056,.46,w)*.33*amp;
   return mix(color,current,amount);
 }
 float meteor(vec2 p) {
@@ -121,4 +124,18 @@ vec2 brush(vec2 p, float size) {
 vec3 pixelGrade(vec3 color){
   // Five-bit channels, without a screen-wide checkerboard in the shadows.
   return floor(clamp(color,0.,1.)*31.+.5)/31.;
+}
+
+// A short midnight-to-lilac palette for the two worlds built without an
+// illustration. The discrete light levels follow the objects as they move.
+vec3 pixelGlow(vec3 color) {
+  float v=dot(color,vec3(.27,.54,.19));
+  vec3 ramp[10]=vec3[10](vec3(.025,.016,.085),vec3(.068,.051,.192),
+    vec3(.142,.105,.302),vec3(.221,.169,.448),vec3(.35,.24,.612),
+    vec3(.413,.405,.825),vec3(.53,.71,1.),vec3(.917,.68,.922),
+    vec3(1.,.85,.69),vec3(1.,.977,.934));
+  vec3 tint=ramp[int(clamp(10.*sqrt(max(0.,v)),0.,9.))];
+  float cool=smoothstep(.037,.33,color.g-color.r);
+  if(v>.13 && v<.65) tint=mix(tint,vec3(.288,.862,.984),cool*.74);
+  return tint;
 }
