@@ -1,11 +1,12 @@
 import { asset } from '../assets.ts'
+import type { SoundId } from '../catalog.ts'
 import { levels, type Layer, type Timer, sleepProgress } from '../state.ts'
 import { BufferedPlayback } from './buffered.ts'
 import type { Cue } from './motion.ts'
 import type { Weather } from './weather.ts'
 
 type VoiceBank = {
-  setMix(next: ReturnType<typeof levels>, sceneChange: boolean): void
+  setMix(next: ReturnType<typeof levels>, sceneChange: boolean, solo: SoundId | null): void
   setWeather(controls: Weather): void
   cue(event: Cue): void
   process(left: Float32Array, right: Float32Array): void
@@ -85,12 +86,12 @@ export class Sound {
     await Promise.all([this.loading, resumed])
   }
 
-  mix(layers: Layer[], sceneChange = false) {
+  mix(layers: Layer[], sceneChange = false, solo: SoundId | null = null) {
     const values = levels(layers)
     if (this.voices) {
-      this.voices.setMix(values, sceneChange)
+      this.voices.setMix(values, sceneChange, solo)
       this.queue?.start()
-    } else this.source?.port.postMessage({ type: 'mix', levels: values, sceneChange })
+    } else this.source?.port.postMessage({ type: 'mix', levels: values, sceneChange, solo })
   }
 
   readMeter(samples: Float32Array<ArrayBuffer>) {

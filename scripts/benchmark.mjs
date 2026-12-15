@@ -5,6 +5,7 @@ const mixes = {
   idle: [],
   fire: ['fire'],
   six: ['fire', 'rain', 'city', 'stream', 'birds', 'drone'],
+  café: ['murmur', 'window', 'cups', 'pencil', 'pages', 'room'],
   // The UI caps a mix at six. Also measure the engine with all voices on.
   all: LAYERS,
 }

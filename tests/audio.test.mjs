@@ -85,6 +85,14 @@ test('layer order is stable and idle renders exact silence into dirty buffers', 
     'white',
     'pink',
     'brown',
+    'room',
+    'pages',
+    'pencil',
+    'murmur',
+    'cups',
+    'window',
+    'carriage',
+    'rails',
   ])
   const e = new AmbienceEngine(RATE, SEED)
   const [left, right] = stereo(1031)
@@ -225,6 +233,9 @@ test('every solo layer is balanced, stereo, finite, and free of sustained DC or 
       chimes: [0.01, 0.03],
       thunder: [0.04, 0.075],
       city: [0.055, 0.08],
+      pages: [0.007, 0.02],
+      pencil: [0.004, 0.014],
+      cups: [0.003, 0.011],
     }[name] ?? [0.067, 0.119]
     assert(sound.rms >= low && sound.rms <= high, detail)
     assert(sound.peak > 0.13 && sound.peak < 0.9, detail)
@@ -240,7 +251,21 @@ test('every solo layer is balanced, stereo, finite, and free of sustained DC or 
       assert(!signatures.has(signature), `${name} repeated a solo segment at ${start / RATE}s`)
       signatures.add(signature)
     }
-    assert(signatures.size > 14, `${name} needs sustained variation`)
+    if (['pages', 'cups', 'pencil'].includes(name)) {
+      const quiet = channels[0].filter((v) => Math.abs(v) < 1e-5).length
+      assert(quiet > channels[0].length * 0.73 && quiet < channels[0].length * 0.997, detail)
+    } else assert(signatures.size > 14, `${name} needs sustained variation`)
+  }
+})
+
+test('solo brings the next sparse detail forward and preserves the chosen level', () => {
+  for (const name of ['pages', 'pencil', 'cups', 'birds', 'chimes']) {
+    const e = engineWith({ [name]: 0.13 })
+    const control = engineWith({ [name]: 0.13 })
+    e.setMix({ [name]: 0.13 }, false, name)
+    assert(stats(render(e, RATE * 2)).peak > 0.008, name)
+    assert.equal(stats(render(control, RATE)).peak, 0)
+    assert.equal(e.slots[LAYERS.indexOf(name)].level, 0.13)
   }
 })
 
@@ -485,6 +510,9 @@ test('scene events affect their own voices, respect mute, and stay within headro
     ['fire', { kind: 'stoke' }],
     ['city', { kind: 'train', duration: 6, direction: -1 }],
     ['thunder', { kind: 'lightning' }],
+    ['pages', { kind: 'page' }],
+    ['cups', { kind: 'cup' }],
+    ['rails', { kind: 'bridge' }],
   ]) {
     const heard = engineWith({ [id]: 0.83 })
     const control = engineWith({ [id]: 0.83 })

@@ -1,20 +1,4 @@
 // The same sample clock and random streams drive the worklet and offline renders.
-export const LAYERS = Object.freeze([
-  'fire',
-  'rain',
-  'thunder',
-  'wind',
-  'waves',
-  'stream',
-  'city',
-  'birds',
-  'crickets',
-  'chimes',
-  'drone',
-  'white',
-  'pink',
-  'brown',
-])
 
 const TAU = 2 * Math.PI
 const UINT_SCALE = 1 / 4294967296
@@ -87,6 +71,14 @@ class Voice {
   }
 }
 
+// Give a listener who solos an intermittent detail a chance to hear it as
+// soon as the rest of the mix has faded. Never cut off the current phrase.
+class Detail extends Voice {
+  preview() {
+    if (!this.left) this.wait = Math.min(this.wait, this.seconds(0.62, 0.73))
+  }
+}
+
 class Pole {
   constructor(hz, rate) {
     this.amount = poleAmount(hz, rate)
@@ -106,6 +98,10 @@ class Pole {
 // Constant-peak bandpass, with transposed state to keep narrow bands stable.
 class Band {
   constructor(hz, q, rate) {
+    this.tune(hz, q, rate)
+  }
+
+  tune(hz, q, rate) {
     const omega = (TAU * Math.min(hz, rate * 0.42)) / rate
     const alpha = Math.sin(omega) / (2 * q)
     this.gain = alpha / (1 + alpha)
@@ -458,7 +454,7 @@ class Rain extends Voice {
 
 // The first pressure front is followed by a rolling series of more distant,
 // bass-heavy returns. Their direction and spacing change with every strike.
-class Thunder extends Voice {
+class Thunder extends Detail {
   constructor(rate, seed) {
     super(rate, seed)
     this.bass = new Band(54, 0.83, rate)
@@ -475,6 +471,10 @@ class Thunder extends Voice {
     this.returns = this.lag = 0
     this.rise = 1 - decay(0.096, rate)
     this.release = decay(0.56, rate)
+  }
+
+  preview() {
+    if (this.time < 0 || this.time >= 5) super.preview()
   }
 
   cue() {
@@ -913,6 +913,12 @@ class Birds extends Voice {
     this.trees = new Space(rate, 1.97, 0.71, 4650)
   }
 
+  preview() {
+    if (this.callers.some((bird) => bird.left || bird.progress < 1)) return
+    const first = this.callers[0]
+    first.wait = Math.min(first.wait, this.seconds(0.62, 0.73))
+  }
+
   sing(bird, weather) {
     if (!bird.left) {
       bird.song = SONGS[Math.floor(this.random() * SONGS.length)]
@@ -1011,6 +1017,11 @@ class Crickets extends Voice {
     this.resting = false
   }
 
+  preview() {
+    if (this.resting) this.wait = 1
+    this.insects[0].wait = Math.min(this.insects[0].wait, this.seconds(0.6, 0.73))
+  }
+
   next(weather) {
     let mid = 0
     let side = 0
@@ -1069,7 +1080,7 @@ const TUBE_MODES = [
   [8.933, 0.12, 0.049],
 ]
 
-class Chimes extends Voice {
+class Chimes extends Detail {
   constructor(rate, seed) {
     super(rate, seed)
     this.tubes = CHIME_PITCHES.map((frequency, index) => {
@@ -1279,25 +1290,542 @@ class NoiseLayer extends Voice {
   }
 }
 
-const VOICES = [
-  Fire,
-  Rain,
-  Thunder,
-  Wind,
-  Waves,
-  Stream,
-  City,
-  Birds,
-  Crickets,
-  Chimes,
-  Drone,
-  NoiseLayer,
-  NoiseLayer,
-  NoiseLayer,
+// A quiet room has a floor of soft air, a distant world filtered by the
+// walls, and longer, darker reflections across the hall than at the desk.
+class Room extends Voice {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.walls = new LowPass(183, rate)
+    this.floor = new Band(81, 0.88, rate)
+    this.hall = new Band(261, 0.86, rate)
+    this.vent = new LowPass(525, rate)
+    this.ceiling = new Band(805, 0.64, rate)
+    this.sideWall = new LowPass(400, rate)
+    this.window = new LowPass(1200, rate)
+    this.room = new Space(rate, 2.03, 0.75, 886)
+    this.step = 1 - decay(2.8, rate)
+    this.air = 0.45
+    this.distance = 0.3
+    this.wait = 0
+  }
+
+  next(weather) {
+    if (--this.wait <= 0) {
+      this.wait = this.seconds(2.3, 10)
+      this.draft = this.between(0.16, 0.87)
+      this.passage = this.random() ** 2
+    }
+    this.air += (this.draft - this.air) * this.step
+    this.distance += (this.passage - this.distance) * this.step
+    const low = this.walls.next(this.floor.next(this.noise()))
+    const hall = this.vent.next(this.hall.next(this.noise()))
+    const wash = this.window.next(this.ceiling.next(this.noise()))
+    const far = low * (1.09 + 0.6 * this.distance) + hall * (0.49 + 0.45 * this.air)
+    const air = wash * (0.054 + 0.062 * this.air + 0.05 * weather.wind)
+    const space = this.room.next(far + air)
+    this.side = this.sideWall.next(this.noise()) * (0.16 + 0.1 * this.air) + this.room.side * 0.37
+    return far + air + space * 0.31
+  }
+}
+
+// Rough paper flexes and slips against the sheet below. A slow turn has
+// three separate gestures: the finger lifting it, the sweep, and the fall.
+class Pages extends Detail {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.edge = new Band(2950, 0.88, rate)
+    this.leaf = new Band(1250, 0.83, rate)
+    this.binding = new Band(355, 0.84, rate)
+    this.bend = new Pole(37, rate)
+    this.tissue = new LowPass(4870, rate)
+    this.desk = new Space(rate, 0.68, 0.61, 2270)
+    this.wait = this.seconds(4.1, 9.8)
+    this.tick = this.fold = 0
+    this.step = this.level = this.pan = 0
+    this.time = 1
+    this.release = decay(0.0047, rate)
+  }
+
+  preview() {
+    if (this.time >= 1) super.preview()
+  }
+
+  cue() {
+    if (this.time < 1) return
+    this.wait = 1
+    this.touched = true
+  }
+
+  next(weather, space) {
+    if (--this.wait <= 0) {
+      if (this.touched) space.remaining = Math.max(space.remaining, this.seconds(2, 3.6))
+      else this.wait = this.defer(space, 2.5, 4)
+      if (this.wait <= 0) {
+        this.touched = false
+        this.time = 0
+        this.wait = this.seconds(16, 41) / (0.82 + 0.33 * weather.detail)
+        this.step = 1 / this.seconds(0.74, 1.31)
+        this.pan = this.between(-0.36, 0.36)
+        this.level = this.between(0.56, 1)
+        this.settle = this.between(0.67, 0.83)
+      }
+    }
+    let sheet = 0
+    if (this.time < 1) {
+      const t = this.time
+      const press = Math.exp(-(((t - 0.105) * 19) ** 2))
+      const sweep = Math.exp(-(((t - 0.46) * 5.7) ** 2))
+      const fall = Math.exp(-(((t - this.settle) * 21) ** 2))
+      const close = Math.exp(-(((t - this.settle - 0.08) * 13) ** 2))
+      if (--this.tick <= 0) {
+        this.tick = this.seconds(0.0013, 0.022)
+        this.fold += this.random() ** 3
+      }
+      this.fold *= this.release
+      const fiber = this.noise()
+      const curl = Math.max(0.16, 1 + 12 * this.bend.next(this.noise()))
+      const rustle = 0.75 + 0.23 * Math.sin(t * 64 + curl) + 0.19 * Math.sin(t * 89 + 0.2 * curl)
+      const turn = this.leaf.next(fiber) * (0.55 * press + 0.98 * sweep + 0.47 * close)
+      const edge = this.edge.next(fiber) * (0.26 * press + 0.42 * sweep + 0.29 * fall)
+      const sound = this.binding.next(fiber) * (0.22 * press + 0.9 * sweep + 2.2 * fall + 0.67 * close)
+      sheet =
+        this.level * ((turn + edge) * (0.7 * curl + this.fold) * rustle + sound * (0.65 + 0.38 * rustle))
+      this.time += this.step
+    }
+    const direct = this.tissue.next(sheet)
+    const late = this.desk.next(direct)
+    this.side = direct * (this.pan + 0.33 - 0.66 * this.time) + this.desk.side * 0.47
+    return direct + 0.38 * late
+  }
+}
+
+// Short connected graphite strokes. Each written word takes a different
+// pressure, angle, and number of small changes of direction.
+class Pencil extends Detail {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.lead = new Band(1640, 3.4, rate)
+    this.wood = new Band(765, 2.4, rate)
+    this.grain = new Band(3260, 1.52, rate)
+    this.pad = new Band(645, 0.72, rate)
+    this.paper = new LowPass(3900, rate)
+    this.desk = new Space(rate, 0.55, 0.5, 2120)
+    this.hand = new Pole(52, rate)
+    this.wait = this.seconds(1.9, 5.1)
+    this.time = 1
+    this.step = this.gain = this.pan = this.left = 0
+  }
+
+  next(weather, space) {
+    if (--this.wait <= 0) {
+      if (!this.left) this.wait = this.defer(space, 3.4, 5.5)
+      if (this.wait <= 0) {
+        if (!this.left) {
+          this.left = Math.floor(this.between(7, 19))
+          this.pan = this.between(-0.49, 0.24)
+          this.pressure = this.between(0.5, 0.89)
+        }
+        const length = this.seconds(0.035, 0.14)
+        this.time = 0
+        this.step = 1 / length
+        this.pan += this.between(0.004, 0.016)
+        this.gain = this.pressure * this.between(0.29, 1)
+        this.angle = this.between(0.21, 0.75)
+        this.lead.tune(960 + this.angle * 1460, 3.8, this.rate)
+        this.catch = this.random() < 0.31 ? 0.73 : 0
+        this.wait =
+          length +
+          (--this.left === 0
+            ? this.seconds(10, 27) / (0.8 + weather.movement * 0.4)
+            : this.random() < 0.15
+              ? this.seconds(0.11, 0.27)
+              : this.seconds(0.001, 0.028))
+      }
+    }
+    let sound = 0
+    if (this.time < 1) {
+      const t = this.time
+      const pressure =
+        this.gain * Math.sin(Math.PI * t) * Math.max(0.14, 1 + 10 * this.hand.next(this.noise()))
+      const grit = this.noise()
+      const trace =
+        this.lead.next(grit) * (1.16 - this.angle) + this.grain.next(grit) * this.angle * 0.55
+      const contact = this.wood.next(grit) * this.catch * Math.exp(-18 * t)
+      sound = pressure * (trace + this.pad.next(grit) * 0.53) + contact
+      this.time += this.step
+    }
+    const dry = this.paper.next(sound)
+    const echo = this.desk.next(dry)
+    this.side = dry * this.pan + this.desk.side * 0.37
+    return dry + 0.29 * echo
+  }
+}
+
+// A conversation heard from another table. Each speaker has a register
+// and two moving vowel resonances. A breath breaks up the pitched pulses.
+// There are no words, samples, or repeating phrases.
+const VOWELS = [
+  [420, 1040],
+  [350, 1860],
+  [530, 1370],
+  [670, 1140],
+  [460, 1600],
+  [290, 920],
+  [575, 1760],
+  [330, 1150],
 ]
 
-// Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.29, 0.96, 0.187, 0.27, 0.69, 0.82, 0.137, 0.199, 4.35]
+class Talker {
+  constructor(v, i) {
+    this.register = v.between(98, 143) * (i % 2 ? 1.48 : 1)
+    this.size = v.between(0.86, 1.14) * (i % 2 ? 1.08 : 1)
+    this.pace = v.between(0.82, 1.21)
+    this.phase = v.random()
+    this.pan = v.between(-0.59, 0.59)
+    this.weight = v.between(0.54, 1.04)
+    this.wait = i < 9 ? 0 : v.seconds(0.11, 1.21)
+    this.left = 0
+    this.one = new Band(460, 2.8, v.rate)
+    this.two = new Band(1350, 3.2, v.rate)
+    this.jitter = new Pole(17, v.rate)
+    this.hiss = new Band(v.between(2520, 4050), 0.83, v.rate)
+    this.start = this.pitch = this.register / v.rate
+    this.end = this.time = 1
+  }
+
+  next(v, weather) {
+    if (--this.wait <= 0) {
+      if (!this.left) {
+        this.left = Math.floor(v.between(4, 20))
+        this.tone = (this.register / v.rate) * v.between(0.89, 1.17)
+        this.force = this.weight * v.between(0.41, 0.91)
+      }
+      const length = v.seconds(0.058, 0.243) * this.pace
+      this.step = 1 / length
+      this.time = 0
+      const vowel = VOWELS[Math.floor(v.random() * VOWELS.length)]
+      this.one.tune(vowel[0] * this.size, v.between(2, 4.2), v.rate)
+      this.two.tune(vowel[1] * this.size, v.between(2.6, 5.1), v.rate)
+      this.start = this.pitch
+      this.end = this.tone * v.between(0.86, 1.18) * (this.left === 1 ? 0.89 : 1)
+      this.loudness = this.force * v.between(0.43, 0.96)
+      this.breath = v.between(0.09, 0.4)
+      this.unvoiced = v.random() ** 2
+      this.wait =
+        length +
+        (--this.left ? v.seconds(0.004, 0.049) : v.seconds(0.32, 2.3) / (0.6 + weather.movement * 0.8))
+    }
+    if (this.time >= 1) return 0
+    const t = this.time
+    this.time += this.step
+    const air = v.noise()
+    this.pitch = this.start + (this.end - this.start) * smooth(t)
+    this.phase += this.pitch * (1 + 0.72 * this.jitter.next(air))
+    if (this.phase >= 1) this.phase -= 1
+    const p = this.phase * 2.27
+    const pulse = p < 1 ? 9.3 * p * (1 - p) * (1 - 2 * p) : 0
+    const source = pulse * (0.92 + 0.21 * this.breath) + this.breath * air
+    const tone = this.one.next(source) * 0.9 + this.two.next(source) * 1.08
+    const consonant = this.hiss.next(air) * this.unvoiced * (1.02 - t) * 0.62
+    const shape = smooth(Math.min(1, t * 5)) * smooth(Math.min(1, (1 - t) * 3.1))
+    return this.loudness * shape * (tone + consonant + 0.062 * pulse)
+  }
+}
+
+class Murmur extends Voice {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.tables = Array.from({ length: 16 }, (_, i) => new Talker(this, i))
+    this.air = new LowPass(410, rate)
+    this.sideAir = new LowPass(580, rate)
+    this.backs = new LowPass(2220, rate)
+    this.sides = new LowPass(2100, rate)
+    this.room = new Space(rate, 1.37, 0.63, 2070)
+    this.wall = new Space(rate, 0.83, 0.56, 2190)
+  }
+  next(weather) {
+    let mid = 0
+    let side = 0
+    for (let i = 0; i < this.tables.length; i++) {
+      const person = this.tables[i]
+      const tone = person.next(this, weather)
+      mid += tone
+      side += tone * person.pan
+    }
+    const direct = this.backs.next(mid)
+    const far = this.room.next(direct)
+    const off = this.sides.next(side)
+    const near = this.wall.next(off + direct * 0.6)
+    const crowd = 0.78 + 0.36 * weather.intensity
+    this.side =
+      (off * 0.81 + this.room.side * 0.26 + this.wall.side * 0.26) * crowd +
+      this.sideAir.next(this.noise()) * 0.31
+    return (direct * 0.68 + far * 0.4 + near * 0.25) * crowd + this.air.next(this.noise()) * 0.76
+  }
+}
+
+// Several short, inharmonic resonances of porcelain, a wooden table and
+// an occasional spoon against the rim. Impulses overlap until they die out.
+class Cups extends Detail {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.ring = new Drops(this, 24)
+    this.table = new Band(266, 1.8, rate)
+    this.cloth = new Band(1570, 0.81, rate)
+    this.tone = new LowPass(3670, rate)
+    this.glaze = new LowPass(3490, rate)
+    this.hall = new Space(rate, 1.27, 0.68, 2690)
+    this.wait = this.seconds(3.3, 7.5)
+    this.left = this.rub = this.pan = this.tap = 0
+    this.rise = 1 - decay(0.009, rate)
+    this.loss = decay(0.049, rate)
+    this.fall = decay(0.017, rate)
+    this.scrape = 0
+  }
+
+  cue() {
+    if (this.left || this.tap > 0.0001) return
+    this.touched = true
+    this.wait = 1
+  }
+
+  next(weather, space) {
+    if (--this.wait <= 0) {
+      if (this.touched) space.remaining = Math.max(space.remaining, this.seconds(2.4, 3.6))
+      else if (!this.left) this.wait = this.defer(space, 3, 5.7)
+      if (this.wait <= 0) {
+        if (!this.left) {
+          this.pan = this.touched ? 0.07 : this.between(-0.68, 0.64)
+          this.key = this.between(1010, 1490)
+          this.left = Math.floor(this.between(2, 4.4))
+          this.level = this.between(0.55, 0.84)
+          this.touched = false
+        }
+        const base = this.key * this.between(0.96, 1.04)
+        const heavy = --this.left === 0
+        const force = this.level * (heavy ? 0.92 : this.between(0.3, 0.81))
+        if (!heavy) this.ring.hit(this.between(3150, 4170), 240, force * 0.13, 0.08, this.pan)
+        this.ring.hit(base, 73, force * 0.16, 0.05, this.pan)
+        this.ring.hit(base * 1.032, 94, force * 0.092, 0.07, this.pan)
+        this.ring.hit(base * 2.08, 154, force * 0.22, 0.1, this.pan)
+        this.ring.hit(base * 3.18, 113, force * 0.128, 0.26, this.pan)
+        this.ring.hit(heavy ? 275 : 635, 4.3, force * (heavy ? 0.29 : 0.09), 0.74, this.pan)
+        this.scrape = force * (heavy ? 0.33 : 0.12)
+        this.tap = force * (heavy ? 1.8 : 0.23)
+        this.wait = heavy
+          ? this.seconds(14, 33) / (0.74 + 0.53 * weather.detail)
+          : this.seconds(0.041, 0.34)
+      }
+    }
+    this.tap *= this.fall
+    this.rub += (this.scrape - this.rub) * this.rise
+    this.scrape *= this.loss
+    const friction = this.cloth.next(this.noise())
+    const knock = this.table.next(this.noise()) * this.tap + friction * this.rub
+    const direct = this.tone.next(this.ring.next(friction) + knock)
+    const echo = this.hall.next(direct)
+    this.side = this.glaze.next(this.ring.side + knock * this.pan) + this.hall.side * 0.62
+    return direct + echo * 0.54
+  }
+}
+
+// The pane absorbs the detail of the street. Sparse, close drops excite
+// both the small contact patch and a lower resonance in the glass.
+class WindowRain extends Rain {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.outside = new LowPass(1180, rate)
+    this.street = new LowPass(1370, rate)
+    this.rim = new Band(1920, 0.76, rate)
+    this.pane = new Drops(this, 12)
+    this.patter = new LowPass(2350, rate)
+    this.patterSide = new LowPass(2170, rate)
+    this.frame = 0
+    this.runnel = 0
+  }
+
+  next(weather) {
+    const far = this.outside.next(super.next(weather))
+    const side = this.street.next(this.side)
+    if (--this.frame <= 0) {
+      if (!this.runnel) {
+        this.runnel = 1 + Math.floor(this.random() ** 2 * 5)
+        this.pan = this.between(-0.8, 0.8)
+      }
+      const size = this.random() ** 2
+      const weight = 0.032 + size * 0.093
+      this.pane.hit(560 - 180 * size, 3.2, weight * 0.56, 0.72, this.pan)
+      this.pane.hit(this.between(1090, 2140), 2.1, weight, 0.83, this.pan)
+      const gap = --this.runnel ? this.seconds(0.029, 0.14) : this.seconds(0.045, 0.38)
+      this.frame = gap / (0.57 + 0.79 * weather.intensity)
+    }
+    const near = this.patter.next(this.pane.next(this.rim.next(this.noise())))
+    this.side = side + this.patterSide.next(this.pane.side)
+    return far + near
+  }
+}
+
+// Rolling noise inside the carriage. The wheels and the air rushing past
+// the glass move independently, with a slow shift from open ground to cover.
+class Carriage extends Voice {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.road = new LowPass(148, rate)
+    this.bogie = new Band(67, 1.15, rate)
+    this.floor = new Band(158, 0.87, rate)
+    this.body = new LowPass(321, rate)
+    this.window = new Band(482, 1.57, rate)
+    this.air = new LowPass(790, rate)
+    this.sides = new LowPass(268, rate)
+    this.partition = new Space(rate, 0.76, 0.59, 510)
+    this.wobble = new Pole(4.5, rate)
+    this.speed = this.target = 0.55
+    this.cover = this.draft = this.wait = this.post = this.swish = 0
+    this.acceleration = 1 - decay(3.2, rate)
+    this.step = 1 - decay(0.63, rate)
+    this.wake = decay(0.26, rate)
+  }
+
+  next(weather) {
+    if (--this.wait <= 0) {
+      this.wait = this.seconds(1.42, 6.92)
+      this.target = this.between(0.24, 0.96)
+      this.draft = this.between(0.04, 0.86)
+    }
+    if (--this.post <= 0) {
+      this.post = this.seconds(1.68, 4.52) / (0.61 + this.speed)
+      this.swish = this.random() ** 2
+    }
+    this.speed += (this.target - this.speed) * this.acceleration
+    this.cover += (this.draft - this.cover) * this.step
+    this.swish *= this.wake
+    const weight = 0.92 + 0.29 * this.speed + 6.25 * this.wobble.next(this.noise())
+    const rail = this.road.next(this.bogie.next(this.noise())) * weight
+    const floor = this.body.next(this.floor.next(this.noise()))
+    const draft = this.air.next(this.window.next(this.noise()))
+    const flow = 0.21 + this.cover * 0.26 + 0.14 * this.swish + weather.wind * 0.12
+    const shake = 1.54 * rail + floor * (0.74 + 0.46 * weather.movement) + draft * flow
+    const wood = this.partition.next(shake)
+    this.side =
+      this.sides.next(this.noise()) * 0.32 +
+      draft * (this.cover - 0.37) * 0.5 +
+      this.partition.side * 0.39
+    return shake + wood * 0.36
+  }
+}
+
+// A pair of axles over each joint. A train rolls over long sections of
+// welded rail between shorter lengths. The wheels share a continuously
+// changing speed, but the response of each joint is different.
+class Rails extends Voice {
+  constructor(rate, seed) {
+    super(rate, seed)
+    this.floor = new Band(102, 1.46, rate)
+    this.wheel = new Band(312, 1.86, rate)
+    this.iron = new Band(725, 2.17, rate)
+    this.rail = new Band(1260, 2.7, rate)
+    this.steel = new LowPass(2180, rate)
+    this.sides = new LowPass(1250, rate)
+    this.ring = new Space(rate, 0.93, 0.51, 1340)
+    this.joint = 0.39
+    this.speed = this.goal = this.between(0.91, 1.06)
+    this.ease = 1 - decay(5.27, rate)
+    this.axle = this.run = this.impact = this.click = this.roll = this.pan = 0
+    this.wood = decay(0.073, rate)
+    this.attack = decay(0.018, rate)
+    this.tail = decay(0.036, rate)
+    this.bridge = 1
+    this.move = 1 / (rate * 4.7)
+  }
+
+  cue() {
+    if (this.bridge >= 1) this.bridge = 0
+  }
+
+  next(weather) {
+    const under = this.bridge < 1 ? Math.sin(this.bridge * Math.PI) ** 2 : 0
+    if (this.bridge < 1) this.bridge += this.move
+    this.speed += (this.goal - this.speed) * this.ease
+    this.joint -= (this.speed * (0.89 + 0.23 * weather.movement)) / this.rate
+    let strike = 0
+    if (this.joint <= 0) {
+      if (!this.axle) {
+        if (!this.run) {
+          this.run = Math.floor(this.between(4, 13))
+          this.goal = this.between(0.79, 1.16)
+          this.length = this.between(0.62, 1.06)
+          this.strength = this.between(0.47, 0.92)
+        }
+        this.weight = this.strength * this.between(0.51, 1.09)
+        this.pan = this.between(-0.51, 0.4)
+        this.joint += this.between(0.12, 0.166)
+        this.axle = 1
+      } else {
+        this.weight *= this.between(0.54, 1.17)
+        this.pan += 0.15
+        this.axle = 0
+        this.joint += this.length * this.between(0.96, 1.04)
+        if (--this.run === 0) this.joint += this.between(1.2, 6.1)
+      }
+      strike = this.weight * (1 + 0.27 * under)
+      this.click += strike * this.between(0.66, 1.08)
+      this.impact += strike
+      this.roll += strike * this.between(0.64, 1.06)
+    }
+    this.click *= this.attack
+    this.impact *= this.tail
+    this.roll *= this.wood
+    const grit = this.noise()
+    const pulse = (strike * this.rate) / 44100
+    const floor = this.floor.next(this.noise() * (0.86 + 3.2 * this.roll) + 4.25 * pulse)
+    const thump = this.wheel.next(grit * (0.49 + 2.13 * this.impact) + 2.34 * pulse)
+    const clang = this.iron.next(grit * (0.17 + 1.03 * this.click) + 1.38 * pulse)
+    const rim = this.rail.next(this.noise()) * (0.11 + 0.15 * under + 0.69 * this.click)
+    const track = this.steel.next(floor + thump + clang + rim)
+    const echo = this.ring.next(track)
+    this.side =
+      this.sides.next((thump + clang) * this.pan * this.roll + this.noise() * 0.071) +
+      (0.29 + under * 0.48) * this.ring.side
+    return track + echo * (0.28 + 0.71 * under)
+  }
+}
+
+// Trims reflect the spectrum, stereo width and density of each voice.
+// Export order follows the mixer, including the three distinct noise colors.
+const bank = {
+  fire: [Fire, 1.065],
+  rain: [Rain, 1.13],
+  thunder: [Thunder, 1.58],
+  wind: [Wind, 1.11],
+  waves: [Waves, 0.85],
+  stream: [Stream, 1.29],
+  city: [City, 0.96],
+  birds: [Birds, 0.187],
+  crickets: [Crickets, 0.27],
+  chimes: [Chimes, 0.69],
+  drone: [Drone, 0.82],
+  white: [NoiseLayer, 0.137],
+  pink: [NoiseLayer, 0.199],
+  brown: [NoiseLayer, 4.35],
+  room: [Room, 1.12],
+  pages: [Pages, 0.53],
+  pencil: [Pencil, 0.71],
+  murmur: [Murmur, 0.43],
+  cups: [Cups, 0.63],
+  window: [WindowRain, 1.38],
+  carriage: [Carriage, 0.96],
+  rails: [Rails, 1.15],
+}
+export const LAYERS = Object.freeze(Object.keys(bank))
+
+const cues = {
+  stoke: 'fire',
+  train: 'city',
+  lightning: 'thunder',
+  page: 'pages',
+  cup: 'cups',
+  bridge: 'rails',
+}
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
@@ -1315,19 +1843,22 @@ export class AmbienceEngine {
     this.weather = { wind: 0.5, intensity: 0.5, movement: 0.5, detail: 0.5 }
     this.weatherTarget = { ...this.weather }
     this.space = { remaining: 0 }
-    this.slots = LAYERS.map((name, index) => ({
-      voice: new VOICES[index](sampleRate, hash(`${seed ?? 'emberfall'}:${name}`), name),
-      trim: GAINS[index],
-      level: 0,
-      origin: 0,
-      target: 0,
-      frame: this.fadeFrames,
-      duration: this.fadeFrames,
-    }))
+    this.slots = LAYERS.map((name) => {
+      const [Source, trim] = bank[name]
+      return {
+        voice: new Source(sampleRate, hash(`${seed ?? 'emberfall'}:${name}`), name),
+        trim,
+        level: 0,
+        origin: 0,
+        target: 0,
+        frame: this.fadeFrames,
+        duration: this.fadeFrames,
+      }
+    })
     this.active = new Array(LAYERS.length)
   }
 
-  setMix(levels, sceneChange = false) {
+  setMix(levels, sceneChange = false, solo = null) {
     for (let i = 0; i < LAYERS.length; i++) {
       const value = levels?.[LAYERS[i]]
       if (!Number.isFinite(value)) continue
@@ -1339,19 +1870,19 @@ export class AmbienceEngine {
       slot.frame = 0
       slot.duration = sceneChange ? this.fadeFrames * 4 : this.fadeFrames
     }
+    if (solo && solo !== this.solo) {
+      const selected = this.slots[LAYERS.indexOf(solo)]
+      if (selected?.target && selected.voice.preview) {
+        this.space.remaining = 0
+        selected.voice.preview()
+      }
+    }
+    this.solo = solo
   }
 
   cue(event) {
-    const name =
-      event?.kind === 'stoke'
-        ? 'fire'
-        : event?.kind === 'train'
-          ? 'city'
-          : event?.kind === 'lightning'
-            ? 'thunder'
-            : undefined
-    if (!name) return
-    const slot = this.slots[LAYERS.indexOf(name)]
+    const slot = this.slots[LAYERS.indexOf(cues[event?.kind])]
+    if (!slot) return
     if (slot.target > 0) slot.voice.cue(event)
   }
 
@@ -1428,7 +1959,7 @@ if (typeof AudioWorkletProcessor === 'function' && typeof registerProcessor === 
       super()
       this.engine = new AmbienceEngine(sampleRate, options?.processorOptions?.seed)
       this.port.onmessage = ({ data }) => {
-        if (data?.type === 'mix') this.engine.setMix(data.levels, data.sceneChange)
+        if (data?.type === 'mix') this.engine.setMix(data.levels, data.sceneChange, data.solo)
         if (data?.type === 'cue') this.engine.cue(data.event)
         if (data?.type === 'weather') this.engine.setWeather(data.weather)
       }

@@ -16,6 +16,14 @@ export const sounds = {
   white: 'White noise',
   pink: 'Pink noise',
   brown: 'Brown noise',
+  room: 'Room tone',
+  pages: 'Turning pages',
+  pencil: 'Soft pencil',
+  murmur: 'Café murmur',
+  cups: 'Coffee cups',
+  window: 'Rain on glass',
+  carriage: 'Carriage hum',
+  rails: 'Train wheels',
 } as const
 export type SoundId = keyof typeof sounds
 export const soundIds = Object.keys(sounds) as SoundId[]
@@ -36,6 +44,14 @@ export const entryLevel: Record<SoundId, number> = {
   white: 0.07,
   pink: 0.1,
   brown: 0.21,
+  room: 0.22,
+  pages: 0.14,
+  pencil: 0.12,
+  murmur: 0.15,
+  cups: 0.08,
+  window: 0.2,
+  carriage: 0.21,
+  rails: 0.18,
 }
 export const styles = {
   natural: 'Realistic',

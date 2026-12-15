@@ -1,22 +1,30 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   AudioLines,
   BellRing,
   Bird,
+  BookOpen,
   BookmarkPlus,
   Building2,
   ChevronDown,
   CloudLightning,
   CloudRain,
+  CloudDrizzle,
+  Coffee,
+  DoorOpen,
   Droplets,
   Flame,
   Flower2,
   Headphones,
+  MessagesSquare,
   Minus,
   Music2,
+  Pencil,
   Plus,
   RotateCcw,
+  TrainFront,
+  TrainTrack,
   Waves,
   Wind,
   type LucideIcon,
@@ -32,7 +40,7 @@ import {
   usePlayer,
   type Layer,
 } from '../state.ts'
-import { entryLevel, soundIds, sounds, type SoundId } from '../catalog.ts'
+import { entryLevel, sounds, type SoundId } from '../catalog.ts'
 import { previewEdit, setVolume } from '../player.ts'
 import { Fader, IconButton, MuteButton, Speaker, Switch } from './primitives.tsx'
 import { SaveMix } from './Saved.tsx'
@@ -52,6 +60,31 @@ const soundIcons: Record<SoundId, LucideIcon> = {
   white: AudioLines,
   pink: AudioLines,
   brown: AudioLines,
+  room: DoorOpen,
+  pages: BookOpen,
+  pencil: Pencil,
+  murmur: MessagesSquare,
+  cups: Coffee,
+  window: CloudDrizzle,
+  carriage: TrainFront,
+  rails: TrainTrack,
+}
+
+const groups: Record<string, SoundId[]> = {
+  'Rooms & travel': ['room', 'pages', 'pencil', 'murmur', 'cups', 'window', 'carriage', 'rails'],
+  Outdoors: [
+    'fire',
+    'rain',
+    'thunder',
+    'wind',
+    'waves',
+    'stream',
+    'city',
+    'birds',
+    'crickets',
+    'chimes',
+  ],
+  'Tones & noise': ['drone', 'white', 'pink', 'brown'],
 }
 
 function endSolo() {
@@ -64,6 +97,21 @@ export function Mixer() {
   const layers = activeMix(state).layers
   const canSolo = layers.filter((layer) => !layer.muted && layer.level > 0).length > 1
   const [pick, setPick] = useState<number | null>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const layersNode = useRef<HTMLDivElement>(null)
+  const selectedIndex = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (pick !== null) {
+      back.current?.focus({ preventScroll: true })
+      back.current?.scrollIntoView({ block: 'start' })
+      selectedIndex.current = pick
+    } else if (selectedIndex.current !== null) {
+      const row = layersNode.current?.children[selectedIndex.current]
+      row?.querySelector('button')?.focus({ preventScroll: true })
+      row?.scrollIntoView({ block: 'nearest' })
+      selectedIndex.current = null
+    }
+  }, [pick])
   const [saving, setSaving] = useState(false)
   const [removed, setRemoved] = useState<{ layer: Layer; index: number }>()
   useEffect(() => {
@@ -98,37 +146,46 @@ export function Mixer() {
 
   if (pick !== null) {
     const replacing = layers[pick]
-    const options = soundIds.filter((id) => !layers.some((l) => l.id === id))
+    const available = (id: SoundId) => !layers.some((l) => l.id === id)
     return (
       <div className="sound-choice">
-        <button className="text-link back" onClick={() => setPick(null)}>
+        <button ref={back} className="text-link back" onClick={() => setPick(null)}>
           <ArrowLeft size={16} /> Back to mix
         </button>
         <h3>{replacing ? 'Replace ' + sounds[replacing.id].toLowerCase() : 'Add a sound'}</h3>
-        <div className="pick-grid">
-          {options.map((id) => {
-            const Icon = soundIcons[id]
-            return (
-              <button
-                className="sound-option"
-                key={id}
-                onClick={() => {
-                  setRemoved(undefined)
-                  const level = Math.min(replacing?.level || 1, entryLevel[id])
-                  if (replacing) modify(pick, { id, muted: false, level }, true)
-                  else {
-                    updateMix({ layers: [...layers, { id, level, muted: false }] })
-                    previewEdit()
-                  }
-                  setPick(null)
-                }}
-              >
-                <Icon size={18} />
-                {sounds[id]}
-              </button>
-            )
-          })}
-        </div>
+        {Object.entries(groups).map(([label, ids]) => {
+          const options = ids.filter(available)
+          if (!options.length) return null
+          return (
+            <div role="group" aria-label={label} key={label}>
+              <h4>{label}</h4>
+              <div className="pick-grid">
+                {options.map((id) => {
+                  const Icon = soundIcons[id]
+                  return (
+                    <button
+                      className="sound-option"
+                      key={id}
+                      onClick={() => {
+                        setRemoved(undefined)
+                        const level = Math.min(replacing?.level || 1, entryLevel[id])
+                        if (replacing) modify(pick, { id, muted: false, level }, true)
+                        else {
+                          updateMix({ layers: [...layers, { id, level, muted: false }] })
+                          previewEdit()
+                        }
+                        setPick(null)
+                      }}
+                    >
+                      <Icon size={18} />
+                      {sounds[id]}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
       </div>
     )
   }
@@ -173,7 +230,7 @@ export function Mixer() {
       {!layers.length && (
         <p className="muted-copy">This scene is silent. Add a sound to begin a new mix.</p>
       )}
-      <div className="layers">
+      <div className="layers" ref={layersNode}>
         {layers.map((layer, i) => {
           const label = sounds[layer.id]
           const Icon = soundIcons[layer.id]

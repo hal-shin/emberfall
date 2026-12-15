@@ -151,7 +151,7 @@ export function mountPlayer() {
           .then(() => {
             if (run !== id || disposed) return
             const current = get()
-            audio.mix(listeningLayers(current))
+            audio.mix(listeningLayers(current), false, current.solo)
             audio.setVolume(current.volume, current.muted)
             audio.setTimer(current.timer, current.burnDown)
             audio.play()
@@ -169,7 +169,7 @@ export function mountPlayer() {
       prev.linked?.layers !== state.linked?.layers ||
       prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers
     )
-      audio.mix(listeningLayers(state), changedScene)
+      audio.mix(listeningLayers(state), changedScene, state.solo)
     if (prev.volume !== state.volume || prev.muted !== state.muted)
       audio.setVolume(state.volume, state.muted)
     if (prev.timer !== state.timer || prev.burnDown !== state.burnDown)
