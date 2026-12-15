@@ -28,7 +28,16 @@ async function loadArt(url: string | null) {
   const image = new Image()
   image.decoding = 'async'
   image.src = url
-  await image.decode()
+  try {
+    await image.decode()
+  } catch (error) {
+    // WebKit can cancel a decode while navigating, before it sends pagehide.
+    // Only report a failure if this page gets another frame and the browser
+    // still has no usable pixels. A cached image may already be drawable.
+    if (!(error instanceof DOMException) || error.name !== 'EncodingError') throw error
+    await new Promise(requestAnimationFrame)
+    if (!image.complete || !image.naturalWidth) throw error
+  }
   return image
 }
 
@@ -255,6 +264,15 @@ export function mountScreen(stage: HTMLElement) {
     resize()
     void load()
   }
+  function pageHide() {
+    if (stage.getAttribute('aria-busy') === 'true') {
+      serial++
+      selection = ''
+    }
+  }
+  function pageShow(event: PageTransitionEvent) {
+    if (event.persisted) layout()
+  }
   const observer = new ResizeObserver(layout)
   observer.observe(stage)
   layout()
@@ -264,6 +282,7 @@ export function mountScreen(stage: HTMLElement) {
       state.mode !== prev.mode ||
       state.timer !== prev.timer ||
       state.mixes !== prev.mixes ||
+      state.linked !== prev.linked ||
       state.burnDown !== prev.burnDown
     ) {
       dirty = true
@@ -298,6 +317,8 @@ export function mountScreen(stage: HTMLElement) {
   }, 900)
   stage.addEventListener('pointerdown', touch)
   document.addEventListener('visibilitychange', visibility)
+  window.addEventListener('pagehide', pageHide)
+  window.addEventListener('pageshow', pageShow)
   return () => {
     disposed = true
     unsubscribe()
@@ -307,6 +328,8 @@ export function mountScreen(stage: HTMLElement) {
     transition?.cancel()
     stage.removeEventListener('pointerdown', touch)
     document.removeEventListener('visibilitychange', visibility)
+    window.removeEventListener('pagehide', pageHide)
+    window.removeEventListener('pageshow', pageShow)
     painter.dispose()
     stage.replaceChildren()
   }

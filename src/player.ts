@@ -1,8 +1,10 @@
 import { sceneById, sceneIds, thumbnail, type SceneId } from './catalog.ts'
 import { Sound } from './engine/sound.ts'
+import { listenForMixLinks } from './links.ts'
 import {
   activeMix,
   clamp,
+  defaults,
   get,
   notify,
   persistSettings,
@@ -31,12 +33,18 @@ export function togglePanel(panel: Panel) {
   set({ panel: get().panel === panel ? null : panel, hidden: false })
 }
 export function activate(scene: SceneId, preset?: Preset) {
-  const { mode, mixes, sharedLayers } = get()
+  const { mode, mixes, sharedLayers, scene: previous, linked } = get()
   set({
     scene,
+    linked: !preset && previous === scene ? linked : null,
     ...(preset && {
       style: preset.style,
-      mixes: { ...mixes, [scene]: preset.recipe },
+      mixes: {
+        ...mixes,
+        [scene]: sharedLayers
+          ? { ...preset.recipe, layers: (mixes[scene] ?? defaults(scene)).layers }
+          : preset.recipe,
+      },
       sharedLayers: sharedLayers ? preset.recipe.layers : null,
     }),
   })
@@ -98,6 +106,7 @@ function updateMedia() {
 
 export function mountPlayer() {
   const stopSaving = persistSettings()
+  const stopLinks = listenForMixLinks()
   let lock: WakeLockSentinel | undefined
   let locking = false
   let disposed = false
@@ -156,6 +165,7 @@ export function mountPlayer() {
     if (
       changedScene ||
       prev.sharedLayers !== state.sharedLayers ||
+      prev.linked?.layers !== state.linked?.layers ||
       prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers
     )
       audio.mix(activeMix(state).layers)
@@ -211,6 +221,7 @@ export function mountPlayer() {
       }
     }
     stopSaving()
+    stopLinks()
     unsubscribe()
     void lock?.release()
     audio.dispose()

@@ -637,3 +637,90 @@ test('sound startup can be retried while the world keeps moving', async ({ page 
   await button(page, 'Play with sound').click()
   await audible(page)
 })
+
+test('opening a mix link starts silently, keeps library settings and permits an independent save', async ({
+  page,
+}) => {
+  await open(page)
+  await button(page, 'Add to favorites').click()
+  await button(page, 'Sound mixer').click()
+  await page.getByRole('switch', { name: 'Keep sounds across scenes' }).click()
+  await closePanel(page)
+  const path = new URL(page.url())
+  path.hash = 'hearth/oil/43-73/fire63m.white36.rain12'
+  await page.goto(path.href)
+  await page.reload()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'hearth')
+  await expect(stage(page)).toHaveAttribute('data-style', 'oil')
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  expect(await page.evaluate(() => window.meter)).toBeUndefined()
+  await button(page, 'Visual style').click()
+  await expect(page.getByRole('slider', { name: 'Brightness' })).toHaveValue('73')
+  await expect(page.getByRole('slider', { name: 'Flame height' })).toHaveValue('43')
+  await closePanel(page)
+  await button(page, 'Sound mixer').click()
+  await expect(button(page, 'Unmute Crackling fire')).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Master volume' })).toHaveValue('56')
+  await page.getByRole('slider', { name: 'White noise volume' }).press('ArrowRight')
+  await audible(page)
+  await expect(page).toHaveURL(/#hearth\/oil\/43-73\/fire63m.white37.rain12$/)
+  await button(page, 'Save mix').click()
+  await page.getByLabel('Mix name').fill('On the sofa')
+  await button(page, 'Save mix').click()
+  await closePanel(page)
+  await button(page, 'Tokyo Rain').click()
+  await expect.poll(() => new URL(page.url()).hash).toBe('')
+  await button(page, 'Sound mixer').click()
+  await expect(page.getByRole('switch', { name: 'Keep sounds across scenes' })).toBeChecked()
+  await expect(button(page, 'Replace Night insects')).toBeVisible()
+  await closePanel(page)
+  await button(page, 'Library').click()
+  await expect(button(page, 'Remove Lakeside Fire from favorites')).toBeVisible()
+  await page.getByRole('button', { name: /^On the sofa/ }).click()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'hearth')
+  await button(page, 'Sound mixer').click()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('37')
+  await page.getByRole('switch', { name: 'Keep sounds across scenes' }).click()
+  await expect(button(page, 'Replace Brown noise')).toBeVisible()
+  await expect(button(page, 'Replace White noise')).toHaveCount(0)
+})
+
+test('a hosted mix can be copied to another screen without leaking the local path', async ({ page }) => {
+  await open(page)
+  await button(page, 'Tokyo Rain').click()
+  await button(page, 'Library').click()
+  const share = button(page, 'Share current mix')
+  if (url.startsWith('file:')) {
+    await expect(share).toHaveCount(0)
+    return
+  }
+  await share.click()
+  const field = page.getByRole('textbox', { name: 'Mix link' })
+  const target = new URL(page.url())
+  target.hash = 'tokyo/natural/65-100/rain76.city59.thunder26'
+  await expect(field).toHaveValue(target.href)
+  if (!['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(target.hostname)) {
+    await expect(page.getByRole('img', { name: 'QR code for this mix' })).toBeVisible()
+  }
+  const copied: string[] = []
+  await page.exposeFunction('captureCopy', (value: string) => copied.push(value))
+  await page.evaluate(() => {
+    const spy = (window as unknown as { captureCopy: (value: string) => Promise<void> }).captureCopy
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: spy } })
+  })
+  await button(page, 'Copy link').click()
+  await expect.poll(() => copied).toEqual([target.href])
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: undefined })
+    document.execCommand = () => false
+  })
+  await button(page, 'Copy link').click()
+  await expect(page.getByRole('status')).toContainText('Link selected')
+  expect(
+    await field.evaluate((el: HTMLInputElement) =>
+      el.value.substring(el.selectionStart!, el.selectionEnd!),
+    ),
+  ).toBe(target.href)
+  await button(page, 'Back to library').click()
+  await expect(share).toBeVisible()
+})

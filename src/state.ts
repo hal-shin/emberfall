@@ -37,6 +37,7 @@ type Settings = {
 export type Panel = 'mix' | 'style' | 'timer' | 'library' | 'help'
 export type Timer = { start: number; end: number }
 type Session = {
+  linked: Recipe | null
   panel: Panel | null
   mode: 'preview' | 'playing' | 'paused' | 'asleep'
   timer: Timer | null
@@ -137,6 +138,7 @@ function readSettings() {
 }
 export const usePlayer = create<Settings & Session>(() => ({
   ...readSettings(),
+  linked: null,
   panel: null,
   timer: null,
   mode: 'preview',
@@ -148,16 +150,31 @@ export const usePlayer = create<Settings & Session>(() => ({
 export const get = usePlayer.getState
 export const set = usePlayer.setState
 const recipes = Object.fromEntries(sceneIds.map((id) => [id, defaults(id)])) as Record<SceneId, Recipe>
-export const sceneMix = (state: Settings) => state.mixes[state.scene] ?? recipes[state.scene]
-export function activeMix(state: Settings) {
+type MixState = Settings & Pick<Session, 'linked'>
+export const sceneMix = (state: MixState) =>
+  state.linked ?? state.mixes[state.scene] ?? recipes[state.scene]
+export function activeMix(state: MixState) {
   const local = sceneMix(state)
-  return state.sharedLayers ? { ...local, layers: state.sharedLayers } : local
+  return state.sharedLayers && !state.linked ? { ...local, layers: state.sharedLayers } : local
+}
+export function carrySounds(enabled: boolean) {
+  const state = get()
+  const sharedLayers = enabled ? activeMix(state).layers : null
+  if (!state.linked) return set({ sharedLayers })
+  const { strength, brightness } = state.linked
+  const local = state.mixes[state.scene] ?? recipes[state.scene]
+  set({
+    sharedLayers,
+    linked: null,
+    mixes: { ...state.mixes, [state.scene]: { ...local, strength, brightness } },
+  })
 }
 
 // Keep local sound recipes intact when the listener carries a common mix
 // through the gallery. Visual settings always belong to their own scene.
 export function updateMix(patch: Partial<Recipe>) {
   const state = get()
+  if (state.linked) return set({ linked: { ...state.linked, ...patch } })
   if (state.sharedLayers && patch.layers) {
     const { layers, ...visuals } = patch
     set({

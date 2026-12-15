@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { BookmarkPlus, Check, Heart, Pencil, Trash2 } from 'lucide-react'
+import { BookmarkPlus, Check, Heart, Link2, Pencil, Trash2 } from 'lucide-react'
 import { sceneById, styles, thumbnail } from '../catalog.ts'
 import { activeMix, get, notify, set, toggleFavorite, usePlayer, type Preset } from '../state.ts'
 import { activate, play } from '../player.ts'
 import { IconButton } from './primitives.tsx'
+import { Share } from './Share.tsx'
 
 export function SaveMix({ entry, done }: { entry?: Preset; done: () => void }) {
   const state = usePlayer()
@@ -68,8 +69,10 @@ export function SaveMix({ entry, done }: { entry?: Preset; done: () => void }) {
 
 export function Library() {
   const { presets, favorites, style } = usePlayer()
+  const [sharing, share] = useState(false)
   const [editing, edit] = useState<Preset | 'new' | null>(null)
   const [removing, remove] = useState<string | null>(null)
+  if (sharing) return <Share back={() => share(false)} />
   if (editing) return <SaveMix entry={editing === 'new' ? undefined : editing} done={() => edit(null)} />
   return (
     <>
@@ -160,6 +163,20 @@ export function Library() {
           </IconButton>
         </div>
       ))}
+      {!window.emberfallAsset && location.protocol !== 'file:' && (
+        <div className="panel-actions">
+          <button
+            className="text-link accent"
+            type="button"
+            onClick={() => {
+              remove(null)
+              share(true)
+            }}
+          >
+            <Link2 size={17} /> Share current mix
+          </button>
+        </div>
+      )}
     </>
   )
 }

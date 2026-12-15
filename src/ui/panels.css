@@ -720,3 +720,25 @@ h3,
     min-height: 41px;
   }
 }
+
+.share h3 {
+  margin: 14px 0 3px;
+}
+.mix-qr {
+  display: block;
+  margin: 14px auto 21px;
+  border-radius: 11px;
+}
+.share .primary {
+  width: auto;
+  flex: none;
+}
+.panel .share input[type='text'] {
+  font-size: 14px;
+  color: var(--muted);
+  user-select: text;
+}
+.panel-library .panel-actions:has(.text-link:only-child) {
+  padding-top: 10px;
+  margin-bottom: -6px;
+}

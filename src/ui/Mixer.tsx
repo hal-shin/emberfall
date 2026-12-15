@@ -20,7 +20,16 @@ import {
   Wind,
   type LucideIcon,
 } from 'lucide-react'
-import { defaults, activeMix, get, maxLayers, set, updateMix, usePlayer, type Layer } from '../state.ts'
+import {
+  defaults,
+  activeMix,
+  get,
+  maxLayers,
+  carrySounds,
+  updateMix,
+  usePlayer,
+  type Layer,
+} from '../state.ts'
 import { soundIds, sounds, type SoundId } from '../catalog.ts'
 import { previewEdit, setVolume } from '../player.ts'
 import { Fader, IconButton, MuteButton, Speaker, Switch } from './primitives.tsx'
@@ -191,10 +200,10 @@ export function Mixer() {
         <span>Keep sounds across scenes</span>
         <Switch
           label="Keep sounds across scenes"
-          checked={!!state.sharedLayers}
+          checked={!!state.sharedLayers && !state.linked}
           onChange={(enabled) => {
             setRemoved(undefined)
-            set({ sharedLayers: enabled ? layers : null })
+            carrySounds(enabled)
           }}
         />
       </div>
