@@ -146,7 +146,6 @@ export const thumbnail = (scene: SceneId, style: Style) =>
 export function backdrop(scene: SceneId, style: Style, tall = false) {
   if (scene === 'galaxy' || scene === 'jellies') return null
   const variant = tall && scene === 'alpine' ? '-tall' : ''
-  return asset(
-    '/art/' + scene + variant + (style === 'oil' && scene !== 'aurora' ? '-oil' : '') + '.webp',
-  )
+  const illustrated = style === 'pixel' || (style === 'oil' && scene !== 'aurora')
+  return asset('/art/' + scene + variant + (illustrated ? '-' + style : '') + '.webp')
 }

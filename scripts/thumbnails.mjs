@@ -6,6 +6,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, copyFileSync } from 'node:fs'
 import { sceneIds, styleIds } from '../src/catalog.ts'
 
+const requested = process.argv.slice(2)
+const selected = requested.length ? requested : styleIds
+if (selected.some((style) => !styleIds.includes(style))) throw Error('Unknown thumbnail style')
 const staging = '.work/thumbnails'
 mkdirSync(staging, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 4194, strictPort: true } })
@@ -46,9 +49,9 @@ try {
       }
       const m = new Motion(scene, false, 328882)
       const seconds = { alpine: 5, hearth: 5, tokyo: 12 }[id] ?? 1
-      painter.switchTo(m, image)
-      canvas.width = style === 'pixel' ? 128 : 1672
-      canvas.height = style === 'pixel' ? 72 : 941
+      painter.switchTo(m, image, style)
+      canvas.width = style === 'pixel' ? 384 : 1672
+      canvas.height = style === 'pixel' ? 216 : 941
       for (let frame = 0; frame < seconds * 45; frame++) m.advance(1 / 45, 1 / 45)
       painter.render(m, style, { x: 0, y: 0, w: 1, h: 1 })
       const error = gl.getError()
@@ -57,11 +60,13 @@ try {
     }
   })
   for (const id of sceneIds) {
-    for (const style of styleIds) {
+    for (const style of selected) {
       const frame = await page.evaluate((args) => window.renderThumbnail(args), { id, style })
       const target = staging + '/' + id + '-' + style + '.webp'
       const options =
-        style === 'pixel' ? ['-q', '94'] : ['-q', '89', '-sharp_yuv', '-resize', '420', '236']
+        style === 'pixel'
+          ? ['-q', '94', '-sharp_yuv']
+          : ['-q', '89', '-sharp_yuv', '-resize', '420', '236']
       execFileSync('cwebp', ['-quiet', ...options, '-o', target, '--', '-'], {
         input: Buffer.from(frame, 'base64'),
       })
@@ -74,7 +79,7 @@ try {
 }
 mkdirSync('public/thumbs', { recursive: true })
 for (const id of sceneIds) {
-  for (const style of styleIds) {
+  for (const style of selected) {
     const file = id + '-' + style + '.webp'
     copyFileSync(staging + '/' + file, 'public/thumbs/' + file)
   }

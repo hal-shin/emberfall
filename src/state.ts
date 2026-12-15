@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 import { sceneById, sceneIds, soundIds, styleIds } from './catalog.ts'
 import type { Mix, SceneId, SoundId, Style } from './catalog.ts'
+import { pixelSizes, type PixelSize } from './engine/pixels.ts'
 
 export type Layer = { id: SoundId; level: number; muted: boolean }
-export type Recipe = { layers: Layer[]; strength: number; brightness: number }
+export type Recipe = { layers: Layer[]; strength: number; brightness: number; pixelSize?: PixelSize }
 export type Preset = { id: string; name: string; scene: SceneId; style: Style; recipe: Recipe }
 export const maxLayers = 6
 
@@ -78,6 +79,9 @@ function validRecipe(value: unknown): Recipe | undefined {
     layers,
     strength: unit(value.strength, 0.65),
     brightness: Math.max(0.15, unit(value.brightness, 1)),
+    ...(pixelSizes.includes(value.pixelSize as PixelSize) && {
+      pixelSize: value.pixelSize as PixelSize,
+    }),
   }
 }
 
@@ -161,12 +165,12 @@ export function carrySounds(enabled: boolean) {
   const state = get()
   const sharedLayers = enabled ? activeMix(state).layers : null
   if (!state.linked) return set({ sharedLayers })
-  const { strength, brightness } = state.linked
+  const { strength, brightness, pixelSize } = state.linked
   const local = state.mixes[state.scene] ?? recipes[state.scene]
   set({
     sharedLayers,
     linked: null,
-    mixes: { ...state.mixes, [state.scene]: { ...local, strength, brightness } },
+    mixes: { ...state.mixes, [state.scene]: { ...local, strength, brightness, pixelSize } },
   })
 }
 

@@ -1,30 +1,47 @@
+// The ends pass behind the buildings on either side of the viaduct.
+// Carriage positions and the rail joints share the same speed as the audio.
 vec3 commuter(vec2 p,vec3 bg,float mask) {
-  if(uEvent.x<.0||uEvent.x>1. || mask<.001) return bg;
+  if(uEvent.x<.0||uEvent.x>1. || mask<.01) return bg;
   float x=uEvent.y>0.?p.x:1.-p.x;
-  float h = uEvent.x*1.37+.205;
-  float s = (h-x)*7.82;
-  float y = (p.y-.471)*14.45;
-  float end = 6.;
+  float s = (uEvent.x*1.51+.121-x)*7.82;
+  float y = (p.y-.467)*12.2;
+  if(s<-.21 || s>6.09) return bg;
   float car = fract(s);
   float edge = min(car,1.-car);
-  vec2 lamps=vec2((s-.042)*7.5, (y-.63)*4.);
-  float glow = gauss(lamps);
-  vec3 headlight=vec3(1.,.83,.53)*glow;
-  vec3 tint=mix(vec3(.113,.139,.184),vec3(.393,.426,.504),.21+.67*y);
-  float roof=range(.035,.116,.011,y);
-  tint+=roof*.18;
-  tint=mix(tint,vec3(.72,.15,.063),range(.64,.735,.007,y));
-  float cell = car*8.;
-  float win=range(.115,.886,.04,fract(cell))*range(.22,.588,.023,y)*range(.081,.942,.024,car);
-  float passenger=noise3(vec3(s*60.,4.,1.23));
-  float shade=smoothstep(.46,.55,y)*smoothstep(.23,.65,passenger);
-  tint=mix(tint,vec3(1.,.808,.487)*(.89+.16*passenger-.67*shade),win);
-  tint*=.41+.59*smoothstep(.009,.03,edge);
-  float lowerRail=range(.78,.889,.011,y);
-  float rounded=exp(-max(0.,s)*23.);
-  float area=range(.0,end,.009,s)*range(.04+.23*rounded,.97,.018,y)*(1.-lowerRail*.86);
-  float across=range(.306,.708,.021,p.x)*mask;
-  return mix(bg,tint,area*across)+headlight*across;
+  float joint = smoothstep(.008,.018,edge);
+  float fx = uStyle==2 ? .002 : .009;
+  float fy = uStyle==2 ? .005 : .014;
+  vec3 metal=mix(vec3(.11,.148,.242),vec3(.49,.515,.58),sat(y));
+  vec3 ink=vec3(.036,.046,.105);
+  float roof=range(.035,.097,fy,y);
+  metal+=roof*vec3(.21,.207,.263);
+  metal*=1.-.72*range(.102,.14,fy,y);
+  float band=range(.61,.702,fy,y);
+  metal=mix(metal,vec3(.828,.183,.096),band);
+  metal+=range(.70,.724,fy,y)*.23;
+  float doors=range(.106,.207,fx,edge);
+  metal*=1.-.35*doors;
+  metal=mix(metal,ink,range(.15,.164,fx,edge)*range(.17,.862,fy,y));
+  float cell = car*8.-.5;
+  float win=range(.091,.909,fx*7.,fract(cell))*range(.219,.536,fy,y)*range(.054,.946,fx,car);
+  float n=rand4(vec2(floor(s*8.-.5),23.)).b;
+  float shade=smoothstep(.43,.55,y)*smoothstep(.37,.69,noise3(vec3(s*69.,4.,1.23)));
+  vec3 interior=mix(vec3(1.,.67,.255),vec3(1.,.943,.724),n);
+  interior*=1.-.63*shade;
+  float glass=range(.067,.933,fx*7.,fract(cell))*range(.18,.56,fy,y)*step(.047,edge);
+  metal=mix(metal,ink,glass);
+  metal=mix(metal,interior,win);
+  metal=mix(ink,metal,joint);
+  metal=mix(metal,ink,smoothstep(.815,.85,y));
+  float rounded=exp(-max(0.,s)*34.);
+  float area=range(.0,6.,fx,s)*range(.02+.21*rounded,.994,fy,y);
+  // Keep the signal poles, safety rail and bridge parapet in front of the cars.
+  float pole=max(range(.385,.397,.001,p.x),range(.699,.710,.001,p.x));
+  float across=smoothstep(.38,.62,mask)*(1.-pole*smoothstep(.46,.478,p.y));
+  across*=1.-smoothstep(.539,.549,p.y);
+  vec2 lamps=vec2((s-.026)*7.1,(y-.649)*4.55);
+  vec3 headlight=vec3(1.,.84,.59)*(gauss(lamps)*.87+gauss(lamps*3.25));
+  return mix(bg,metal,area*across)+headlight*across;
 }
 float streak(vec2 p,float density,float speed,float slant,float phase){
   vec2 cell=vec2((p.x-slant*p.y)*density,(p.y-speed*uTime)*12.7);

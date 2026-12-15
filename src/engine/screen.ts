@@ -4,6 +4,7 @@ import { audio } from '../player.ts'
 import { makeSoftware } from './fallback.ts'
 import { makeWebGL, type Painter, type View } from './gl.ts'
 import { Motion } from './motion.ts'
+import { pixelGrid } from './pixels.ts'
 
 const glOptions: WebGLContextAttributes = {
   alpha: false,
@@ -81,7 +82,7 @@ export function mountScreen(stage: HTMLElement) {
     painter = makeSoftware(canvas)
     stage.dataset.renderer = 'canvas'
     if (current) {
-      painter.switchTo(current, currentArt)
+      painter.switchTo(current, currentArt, style)
       resize()
     }
   }
@@ -107,17 +108,20 @@ export function mountScreen(stage: HTMLElement) {
     const aspect = width / height
     size = crop(current, aspect)
     const cap = software ? 920_000 : 2_550_000 * quality
-    const scale =
+    const grid =
       style === 'pixel'
-        ? Math.min(440 / Math.max(width, height), 215 / Math.min(width, height))
-        : Math.min(window.devicePixelRatio, 2, Math.sqrt(cap / (width * height)))
-    const targetW = Math.max(1, Math.round(width * scale)),
-      targetH = Math.max(1, Math.round(height * scale))
+        ? pixelGrid(width, height, window.devicePixelRatio, sceneMix(get()).pixelSize ?? 'Fine')
+        : null
+    const scale = Math.min(window.devicePixelRatio, 2, Math.sqrt(cap / (width * height)))
+    const targetW = grid?.width ?? Math.max(1, Math.round(width * scale)),
+      targetH = grid?.height ?? Math.max(1, Math.round(height * scale))
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW
       canvas.height = targetH
     }
-    canvas.style.imageRendering = style === 'pixel' ? 'pixelated' : 'auto'
+    canvas.style.imageRendering = grid ? 'pixelated' : 'auto'
+    canvas.style.width = grid ? grid.cssWidth + 'px' : ''
+    canvas.style.height = grid ? grid.cssHeight + 'px' : ''
     dirty = true
     requestFrame()
   }
@@ -127,6 +131,8 @@ export function mountScreen(stage: HTMLElement) {
     snapshot.width = canvas.width
     snapshot.height = canvas.height
     snapshot.style.imageRendering = canvas.style.imageRendering
+    snapshot.style.width = canvas.style.width
+    snapshot.style.height = canvas.style.height
     const ctx = snapshot.getContext('2d')!
     ctx.drawImage(canvas, 0, 0)
     transition = snapshot.animate([{ opacity: 1 }, { opacity: 0 }], {
@@ -155,11 +161,11 @@ export function mountScreen(stage: HTMLElement) {
           : new Motion(sceneById(scene), tall)
       if (current) beginFade()
       try {
-        painter.switchTo(motion, image)
+        painter.switchTo(motion, image, nextStyle)
       } catch (error) {
         if (software) throw error
         useSoftware(error)
-        painter.switchTo(motion, image)
+        painter.switchTo(motion, image, nextStyle)
       }
       motion.onCue = (event) => {
         if (get().mode === 'playing') audio.cue(event)
@@ -197,7 +203,18 @@ export function mountScreen(stage: HTMLElement) {
     const playing = state.mode === 'playing' || state.mode === 'preview'
     if (state.mode === 'asleep') return
     const mobile = stage.clientWidth < 850
-    const fps = style === 'pixel' ? 12 : reduced.matches ? 18 : software ? 25 : mobile ? 30 : 60
+    const fps =
+      style === 'pixel'
+        ? reduced.matches
+          ? 12
+          : 24
+        : reduced.matches
+          ? 18
+          : software
+            ? 25
+            : mobile
+              ? 30
+              : 60
     const elapsed = lastDraw ? Math.max(0, now - lastDraw) : 0
     if (!force && !dirty && elapsed < 1000 / fps - 0.95) return
     if (!force && !dirty && !playing) return
@@ -278,9 +295,11 @@ export function mountScreen(stage: HTMLElement) {
   }
   const observer = new ResizeObserver(layout)
   observer.observe(stage)
+  window.addEventListener('resize', layout)
   layout()
   const unsubscribe = usePlayer.subscribe((state, prev) => {
     if (state.scene !== prev.scene || state.style !== prev.style) void load()
+    if (style === 'pixel' && sceneMix(state).pixelSize !== sceneMix(prev).pixelSize) resize()
     if (
       state.mode !== prev.mode ||
       state.timer !== prev.timer ||
@@ -326,6 +345,7 @@ export function mountScreen(stage: HTMLElement) {
     disposed = true
     unsubscribe()
     observer.disconnect()
+    window.removeEventListener('resize', layout)
     clearInterval(background)
     cancelAnimationFrame(raf)
     transition?.cancel()

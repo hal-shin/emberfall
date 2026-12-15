@@ -6,6 +6,7 @@ import { setSleep } from '../player.ts'
 import { Fader, IconButton, Remaining, Switch } from './primitives.tsx'
 import { Mixer } from './Mixer.tsx'
 import { Library } from './Saved.tsx'
+import { pixelSizes } from '../engine/pixels.ts'
 
 function Visuals() {
   const state = usePlayer()
@@ -41,13 +42,30 @@ function Visuals() {
           className="text-link small"
           onClick={() => {
             const { strength, brightness } = defaults(scene)
-            updateMix({ strength, brightness })
+            updateMix({ strength, brightness, ...(style === 'pixel' && { pixelSize: undefined }) })
           }}
         >
           <RotateCcw size={14} />
           Reset
         </button>
       </div>
+      {style === 'pixel' && (
+        <div className="pixel-size" role="group" aria-label="Pixel size">
+          <span>Pixel size</span>
+          <div>
+            {pixelSizes.map((size) => (
+              <button
+                key={size}
+                type="button"
+                aria-pressed={(mix.pixelSize ?? 'Fine') === size}
+                onClick={() => updateMix({ pixelSize: size })}
+              >
+                {size}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="adjust">
         <span>{effect}</span>
         <Fader label={effect} value={mix.strength} onChange={(strength) => updateMix({ strength })} />

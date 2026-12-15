@@ -100,7 +100,7 @@ function noiseTexture(gl: GL, seed: number) {
 export type View = { x: number; y: number; w: number; h: number }
 
 export type Painter = {
-  switchTo(motion: Motion, image: HTMLImageElement | null): void
+  switchTo(motion: Motion, image: HTMLImageElement | null, style: Style): void
   render(motion: Motion, style: Style, frame: View): void
   dispose(): void
 }
@@ -138,7 +138,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
     gl.uniform1f(u('uBrightness'), m.brightness)
   }
   return {
-    switchTo(m, image) {
+    switchTo(m, image, style) {
       const id = m.scene.id
       if (!programs.has(id)) programs.set(id, program(gl, vertex, common + sources[id] + main))
       current = programs.get(id)!
@@ -153,7 +153,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       } else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
       gl.activeTexture(gl.TEXTURE2)
       gl.bindTexture(gl.TEXTURE_2D, mask)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeMask(id, m.tall))
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, makeMask(id, m.tall, style))
       gl.uniform1i(u('uImage'), 0)
       gl.uniform1i(u('uNoise'), 1)
       gl.uniform1i(u('uMask'), 2)

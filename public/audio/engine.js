@@ -525,7 +525,7 @@ class City extends Voice {
       // Six carriages cross the viaduct. Follow the two sets of wheels
       // under each car as they reach the joint in the middle of the bridge.
       const pos = this.train
-      const atJoint = (1.37 * pos + 0.205 - 0.5) * 7.82
+      const atJoint = (1.51 * pos + 0.121 - 0.5) * 7.82
       const near = Math.sin(Math.PI * pos) ** 2
       const gap = Math.abs(atJoint - Math.round(atJoint))
       const click = atJoint > 0 && atJoint < 6 ? Math.exp(-43 * Math.abs(gap - 0.14)) : 0

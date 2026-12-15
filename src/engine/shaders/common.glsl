@@ -61,6 +61,9 @@ float turbulence(vec3 p){
 // Sampling inside a fragment branch has no reliable implicit derivatives.
 // All paintings share the same linear projection onto the screen.
 vec3 pic(vec2 p) {
+  // The pixel illustration has deliberate hard ramps and single-cell highlights.
+  // Never average it against a smaller mip level when sampling a pixel cell.
+  if(uStyle==2) return textureLod(uImage,p,0.).rgb;
   return textureGrad(uImage,p,vec2(uFrame.x/uSize.x,0.),vec2(0.,-uFrame.y/uSize.y)).rgb;
 }
 vec3 region(vec2 p){return texture(uMask,p).rgb;}
@@ -116,9 +119,6 @@ vec2 brush(vec2 p, float size) {
   return p+(r.zw-.5)*vec2(.003,.006)*size + .00065*sin(d.y*6.);
 }
 vec3 pixelGrade(vec3 color){
-  vec2 z=mod(floor(gl_FragCoord.xy),2.);
-  float threshold=(z.x+2.*abs(z.y-z.x)-1.5)/4.;
-  vec3 v=clamp((color-.45)*1.07+.45,0.,1.);
-  v=mix(vec3(dot(v,LUMA)),v,1.11);
-  return floor(v*vec3(12.,13.,15.)+.5+threshold*.54)/vec3(12.,13.,15.);
+  // Five-bit channels, without a screen-wide checkerboard in the shadows.
+  return floor(clamp(color,0.,1.)*31.+.5)/31.;
 }

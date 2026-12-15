@@ -1,4 +1,4 @@
-import type { SceneId } from '../catalog.ts'
+import type { SceneId, Style } from '../catalog.ts'
 
 // Occlusion mattes in the original painting's coordinates. Red limits surface
 // motion, green protects foreground objects, blue selects light or spray.
@@ -20,7 +20,7 @@ const shoreline: Partial<Record<SceneId | 'vertical', [string, string?, string?]
   ],
   tokyo: [
     'M897 691L970 687L993 808L1054 941L735 941Z',
-    'M465 420L1246 420L1237 536L541 539L541 509L471 501Z',
+    'M368 414L1433 414L1436 500L1381 509L1260 508L1260 525L555 525L555 510L375 510Z',
     'M356 328L497 333L510 282L747 264L886 256L901 330L1011 271L1222 214L1366 194L1436 399L1330 506L418 503Z',
   ],
   coast: [
@@ -44,7 +44,19 @@ const shoreline: Partial<Record<SceneId | 'vertical', [string, string?, string?]
   snow: ['', 'M0 0H1672V941H0Z', 'M780 346L1102 274L1456 459L1360 643L878 631Z'],
 }
 
-export function makeMask(id: SceneId, tall: boolean) {
+// The cut ends of the logs move a few pixels in each illustration. Trace the
+// actual silhouettes so no strip of lake shows between the wood and the flame.
+const woodEdges: Partial<Record<Style, Partial<Record<'alpine' | 'vertical' | 'hearth', string>>>> = {
+  pixel: {
+    alpine:
+      'M616 714L732 636L799 556L812 557L828 576L843 568L854 570L869 598L864 613L885 630L906 616L916 616L1032 710L1008 739L869 671L803 683L698 727Z',
+    vertical:
+      'M343 811L419 755L447 713L458 719L470 718L493 738L489 746L505 766L520 750L534 756L591 813L563 836L482 795L379 839Z',
+    hearth:
+      'M343 677L356 589L395 569L578 546L603 466L632 454L957 523L1067 518L1143 541L1151 561L1277 597L1256 709L898 633L608 556L541 647L368 700ZM463 725L480 651L520 632L1096 652L1066 736L504 772Z',
+  },
+}
+export function makeMask(id: SceneId, tall: boolean, style: Style) {
   const portrait = tall && id === 'alpine'
   const canvas = document.createElement('canvas')
   const paths = shoreline[portrait ? 'vertical' : id]
@@ -57,6 +69,8 @@ export function makeMask(id: SceneId, tall: boolean) {
     ctx.scale(canvas.width / (portrait ? 941 : 1672), canvas.height / (portrait ? 1672 : 941))
     ctx.globalCompositeOperation = 'lighter'
     paths.forEach((path, index) => {
+      if (index === 1 && (id === 'alpine' || id === 'hearth'))
+        path = woodEdges[style]?.[portrait ? 'vertical' : id] ?? path
       if (!path) return
       const fire = id === 'alpine' || id === 'hearth'
       ctx.filter = 'blur(' + (index === 2 ? (fire ? 38 : 9) : index === 1 && fire ? 1.4 : 3) + 'px)'

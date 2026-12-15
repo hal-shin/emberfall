@@ -1,5 +1,6 @@
 import { sceneIds, soundIds, styleIds, type SceneId, type SoundId, type Style } from './catalog.ts'
 import { defaults, get, maxLayers, set, usePlayer, type Layer, type Recipe } from './state.ts'
+import { pixelSizes } from './engine/pixels.ts'
 
 type MixLink = { scene: SceneId; style: Style; recipe: Recipe }
 const pct = (value: number) => Math.round(100 * value)
@@ -8,7 +9,9 @@ const pct = (value: number) => Math.round(100 * value)
 // request and contains no library names, random seeds, timers or device volume.
 export function mixHash({ scene, style, recipe }: MixLink) {
   const layers = recipe.layers.map(({ id, level, muted }) => id + pct(level) + (muted ? 'm' : ''))
-  const controls = pct(recipe.strength) + '-' + pct(recipe.brightness)
+  const size =
+    style === 'pixel' && recipe.pixelSize ? '-' + (pixelSizes.indexOf(recipe.pixelSize) + 1) : ''
+  const controls = pct(recipe.strength) + '-' + pct(recipe.brightness) + size
   return '#' + [scene, style, controls, layers.join('.') || 'silent'].join('/')
 }
 
@@ -19,8 +22,10 @@ export function parseMixHash(hash: string): MixLink | null {
   const style = styleIds.find((id) => id === (parts[1] ?? 'natural'))
   if (!scene || !style) return null
   if (parts.length <= 2) return { scene, style, recipe: defaults(scene) }
-  const controls = /^(\d{1,3})-(\d{1,3})$/.exec(parts[2])
+  const controls = /^(\d{1,3})-(\d{1,3})(?:-([123]))?$/.exec(parts[2])
   if (parts.length !== 4 || !controls) return null
+  if (controls[3] && style !== 'pixel') return null
+  const pixelSize = pixelSizes[Number(controls[3]) - 1]
   const strength = Number(controls[1]) / 100
   const brightness = Number(controls[2]) / 100
   if (strength > 1 || brightness < 0.15 || brightness > 1) return null
@@ -35,7 +40,7 @@ export function parseMixHash(hash: string): MixLink | null {
     if (!soundIds.includes(id) || layers.some((layer) => layer.id === id) || level > 1) return null
     layers.push({ id, level, muted: match[3] === 'm' })
   }
-  return { scene, style, recipe: { strength, brightness, layers } }
+  return { scene, style, recipe: { strength, brightness, layers, ...(pixelSize && { pixelSize }) } }
 }
 
 export function openMixLink() {

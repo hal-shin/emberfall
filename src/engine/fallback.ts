@@ -96,6 +96,46 @@ function glow(
   c.globalAlpha = 1
 }
 
+// Same track, speed and direction as the WebGL train and the stereo pass-by.
+function commuter(c: CanvasRenderingContext2D, m: Motion) {
+  c.save()
+  c.beginPath()
+  for (const [start, end] of [
+    [0.221, 0.385],
+    [0.397, 0.699],
+    [0.71, 0.857],
+  ]) {
+    c.rect(start, 0.467, end - start, 0.076)
+  }
+  c.clip()
+  if (m.events[1] < 0) {
+    c.translate(1, 0)
+    c.scale(-1, 1)
+  }
+  c.translate(0.121 + m.events[0] * 1.51, 0.467)
+  c.scale(1 / 7.82, 1 / 12.2)
+  c.fillStyle = '#0c1122'
+  c.fillRect(-6, 0.05, 6, 0.88)
+  for (let car = 1; car <= 6; car++) {
+    c.fillStyle = '#545973'
+    c.fillRect(-car + 0.01, 0.03, 0.98, 0.81)
+    c.fillStyle = '#b4b8ca'
+    c.fillRect(-car + 0.01, 0.06, 0.98, 0.05)
+    c.fillStyle = '#d6321c'
+    c.fillRect(-car + 0.01, 0.62, 0.98, 0.11)
+    for (let j = 0; j < 7; j++) {
+      const x = -car + j / 8 + 0.07
+      c.fillStyle = '#0b1127'
+      c.fillRect(x - 0.009, 0.16, 0.122, 0.41)
+      c.fillStyle = (j + car) % 3 === 0 ? '#ffbb6b' : '#ffe5a0'
+      c.fillRect(x, 0.2, 0.105, 0.33)
+    }
+  }
+  c.fillStyle = '#fff2c6'
+  c.fillRect(-0.059, 0.62, 0.054, 0.12)
+  c.restore()
+}
+
 export function makeSoftware(canvas: HTMLCanvasElement): Painter {
   const c = canvas.getContext('2d', { alpha: false })!
   const random = randomStream(839287)
@@ -104,9 +144,9 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
   let mask: HTMLCanvasElement
   let fire = emberBed()
   return {
-    switchTo(m, image) {
+    switchTo(m, image, style) {
       art = image
-      const zones = makeMask(m.scene.id, m.tall)
+      const zones = makeMask(m.scene.id, m.tall, style)
       const context = zones.getContext('2d')!
       const rgba = context.getImageData(0, 0, zones.width, zones.height)
       for (let i = 0; i < rgba.data.length; i += 4) rgba.data[i + 3] = rgba.data[i + 1]
@@ -139,18 +179,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
           c.lineTo((x + 0.081 - 0.067 * v) % 1, v - 0.021)
         }
         c.stroke()
-        if (m.events[0] >= 0) {
-          c.save()
-          c.beginPath()
-          c.rect(0.314, 0.42, 0.39, 0.126)
-          c.clip()
-          for (let i = 0; i < 39; i++) {
-            const x = 0.19 + m.events[0] * 1.28 - i * 0.019
-            c.fillStyle = '#ffda81'
-            c.fillRect(m.events[1] > 0 ? x : 1 - x, 0.503, 0.014, 0.016)
-          }
-          c.restore()
-        }
+        if (m.events[0] >= 0) commuter(c, m)
       }
       if (id === 'coast' || id === 'forest' || id === 'sakura') {
         c.fillStyle = '#fffcdc'

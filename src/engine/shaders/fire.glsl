@@ -25,6 +25,20 @@ vec2 sheet(vec2 p, float t, float layer, float breadth) {
 
 vec3 burn(vec3 color,vec2 density,float heatScale) {
   float heat = density.y*heatScale;
+  if (uStyle==2) {
+    // Cluster the tongues into distinct red, orange, gold and ivory shapes.
+    // Routing density into the ramp avoids translucent fog in front of logs.
+    float level = heat + .13*density.x;
+    vec3 ink = vec3(.95,.145,.067);
+    if(level>.14) ink=vec3(1.,.325,.045);
+    if(level>.25) ink=vec3(1.,.545,.055);
+    if(level>.365) ink=vec3(1.,.731,.112);
+    if(level>.48) ink=vec3(1.,.89,.306);
+    if(level>.69) ink=vec3(1.,.97,.656);
+    if(level>.97) ink=vec3(1.,1.,.90);
+    float alpha=floor(4.*sat((density.x-.19)*1.38)+.5)*.25;
+    return mix(color,ink,alpha);
+  }
   vec3 red = vec3(1.,.232,.013);
   vec3 gold = vec3(1.,.65,.127);
   vec3 hot = vec3(1.,.961,.631);
@@ -58,7 +72,7 @@ vec3 renderWorld(vec2 uv){
   vec3 mask=region(uv);
   vec2 samplePos=uv;
   float hotAir=exp(-1.62*x2 - 2.85*sq(p.y-.88))*uMotion;
-  if(hotAir>.005) {
+  if(hotAir>.005 && uStyle!=2) {
     vec2 thermal=rand4(uv*vec2(92.,42.)+vec2(uSeed,t*17.)).rg-.5;
     samplePos += hotAir*thermal*vec2(.0031,.0027)*strength;
   }
@@ -104,7 +118,7 @@ vec3 renderWorld(vec2 uv){
   float glow=exp(-2.1*x2-3.45*y2);
   color+=vec3(1.,.294,.014)*glow*bright*.21*(1.-mask.g*.76);
   // Transparent, drifting combustion products above the fire.
-  if (p.y>.52) {
+  if (p.y>.52 && uStyle!=2) {
     float smoke=turbulence(vec3(b*vec2(1.1,2.79)-vec2(0.,t*1.22),.21*t));
     color=mix(color,vec3(.555,.496,.48),.15*smoke*gauss((b-vec2(.05,.95))*vec2(1.16,2.4))*bright);
   }
