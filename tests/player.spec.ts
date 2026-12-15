@@ -369,9 +369,15 @@ test('nine styles fit the picker from small phones to TV without shifting the ch
   ]) {
     await page.setViewportSize({ width, height })
     await button(page, 'Visual style').click()
+    const panel = page.getByRole('dialog')
+    await expect(panel).toBeVisible()
+    // Clicking a moving sheet can make the driver scroll the target into the
+    // middle of the viewport. Measure only movement caused by changing styles.
+    await panel.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((animation) => animation.finished))
+    })
     await button(page, 'Pixel art').click()
     await expect(stage(page)).toHaveAttribute('data-style', 'pixel')
-    const panel = page.getByRole('dialog')
     await expect(panel).toBeInViewport({ ratio: 0.99 })
     await expect(button(page, 'Film noir')).toBeInViewport({ ratio: 0.99 })
     const failures = await panel.evaluate((root) =>
@@ -388,10 +394,13 @@ test('nine styles fit the picker from small phones to TV without shifting the ch
         .evaluate((el) => el.scrollHeight - el.clientHeight)
       expect(scroll, width + 'x' + height).toBeLessThanOrEqual(1)
     }
+    const scrollTop = () => panel.locator('.panel-inner').evaluate((el) => el.scrollTop)
+    const initialScroll = await scrollTop()
     const y = (await button(page, 'Pixel art').boundingBox())!.y
     await button(page, 'Stained glass').click()
     await expect(stage(page)).toHaveAttribute('data-style', 'glass')
     const changed = (await button(page, 'Pixel art').boundingBox())!.y
+    expect(await scrollTop(), width + '×' + height).toBe(initialScroll)
     expect(Math.abs(y - changed)).toBeLessThan(3)
     await closePanel(page)
     const overlap = await page.evaluate(() => {
