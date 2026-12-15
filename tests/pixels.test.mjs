@@ -10,6 +10,7 @@ test('pixel sizes are distinct integer multiples of display pixels and cover the
     [390, 844],
     [844, 390],
     [1280, 720],
+    [1366, 768],
     [1440, 900],
     [2000, 1255],
     [3840, 2160],
@@ -22,14 +23,17 @@ test('pixel sizes are distinct integer multiples of display pixels and cover the
         assert.ok(pitch > previous, [w, h, dpr, size].join(','))
         assert.ok(Math.abs(p.cssWidth * dpr - pitch * p.width) < 0.001)
         assert.ok(Math.abs(p.cssHeight * dpr - pitch * p.height) < 0.001)
-        assert.ok(p.cssWidth >= w && p.cssWidth < w + pitch / dpr)
-        assert.ok(p.cssHeight >= h && p.cssHeight < h + pitch / dpr)
+        assert.ok(Number.isInteger(p.cssWidth) && Number.isInteger(p.cssHeight))
+        assert.ok(p.cssWidth >= w && p.cssWidth < w + (5 * pitch) / dpr)
+        assert.ok(p.cssHeight >= h && p.cssHeight < h + (5 * pitch) / dpr)
         previous = pitch
       }
     }
   }
   const tokyo = pixelGrid(2000, 1255, 1, 'Fine')
-  assert.ok(tokyo.width >= 900 && tokyo.height >= 560)
+  assert.deepEqual(tokyo, { width: 1000, height: 628, cssWidth: 2000, cssHeight: 1256 })
+  assert.equal(pixelGrid(390, 844, 3, 'Fine').cssWidth, 392)
+  assert.equal(pixelGrid(1366, 768, 1.25, 'Fine').cssWidth, 1368)
 })
 
 test('pixel settings round-trip through saved and shared mixes, including legacy links', () => {

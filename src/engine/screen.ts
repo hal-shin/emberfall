@@ -67,6 +67,7 @@ export function mountScreen(stage: HTMLElement) {
   let portrait = false
   let dirty = true
   let size: View = { x: 0, y: 0, w: 1, h: 1 }
+  let paintSize = size
   let quality = 1
   let slowFrames = 0
   let stableFrames = 0
@@ -119,6 +120,11 @@ export function mountScreen(stage: HTMLElement) {
       canvas.width = targetW
       canvas.height = targetH
     }
+    // Keep the extra cells outside the viewport, without stretching the
+    // visible scene or shifting where a tap lands in the simulation.
+    paintSize = grid
+      ? { ...size, w: (size.w * grid.cssWidth) / width, h: (size.h * grid.cssHeight) / height }
+      : size
     canvas.style.imageRendering = grid ? 'pixelated' : 'auto'
     canvas.style.width = grid ? grid.cssWidth + 'px' : ''
     canvas.style.height = grid ? grid.cssHeight + 'px' : ''
@@ -249,7 +255,7 @@ export function mountScreen(stage: HTMLElement) {
     }
     lastDraw = now
     dirty = false
-    painter.render(current, size)
+    painter.render(current, paintSize)
   }
 
   function render(now: number) {
