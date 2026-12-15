@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowLeft,
+  AudioLines,
+  BellRing,
+  Bird,
+  BookmarkPlus,
+  Building2,
+  ChevronDown,
+  CloudLightning,
+  CloudRain,
+  Droplets,
+  Flame,
+  Flower2,
+  Minus,
+  Music2,
+  Plus,
+  RotateCcw,
+  Waves,
+  Wind,
+  type LucideIcon,
+} from 'lucide-react'
+import { defaults, activeMix, get, maxLayers, updateMix, usePlayer, type Layer } from '../state.ts'
+import { soundIds, sounds, type SoundId } from '../catalog.ts'
+import { listen, setVolume } from '../player.ts'
+import { Fader, IconButton, MuteButton, Speaker } from './primitives.tsx'
+import { SaveMix } from './Saved.tsx'
+
+const soundIcons: Record<SoundId, LucideIcon> = {
+  fire: Flame,
+  rain: CloudRain,
+  thunder: CloudLightning,
+  wind: Wind,
+  waves: Waves,
+  stream: Droplets,
+  city: Building2,
+  birds: Bird,
+  crickets: Flower2,
+  chimes: BellRing,
+  drone: Music2,
+  white: AudioLines,
+  pink: AudioLines,
+  brown: AudioLines,
+}
+
+export function Mixer() {
+  const state = usePlayer()
+  const layers = activeMix(state).layers
+  const [pick, setPick] = useState<number | null>(null)
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    setPick(null)
+    setSaving(false)
+  }, [state.scene])
+
+  function modify(index: number, patch: Partial<Layer>, audible = false) {
+    const current = activeMix(get()).layers
+    updateMix({ layers: current.map((layer, i) => (i === index ? { ...layer, ...patch } : layer)) })
+    if (audible) listen()
+  }
+
+  if (pick !== null) {
+    const replacing = layers[pick]
+    const options = soundIds.filter((id) => !layers.some((l) => l.id === id))
+    return (
+      <div className="sound-choice">
+        <button className="text-link back" onClick={() => setPick(null)}>
+          <ArrowLeft size={16} /> Back to mix
+        </button>
+        <h3>{replacing ? 'Replace ' + sounds[replacing.id].toLowerCase() : 'Add a sound'}</h3>
+        <div className="pick-grid">
+          {options.map((id) => {
+            const Icon = soundIcons[id]
+            return (
+              <button
+                className="sound-option"
+                key={id}
+                onClick={() => {
+                  if (replacing) modify(pick, { id, muted: false, level: replacing.level || 0.5 }, true)
+                  else {
+                    updateMix({ layers: [...layers, { id, level: 0.45, muted: false }] })
+                    listen()
+                  }
+                  setPick(null)
+                }}
+              >
+                <Icon size={18} />
+                {sounds[id]}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
+  if (saving) return <SaveMix done={() => setSaving(false)} />
+  return (
+    <>
+      <div className="master-row">
+        <MuteButton />
+        <span>Volume</span>
+        <Fader label="Master volume" value={state.volume} onChange={setVolume} />
+        <span className="readout">{Math.round(state.volume * 100)}%</span>
+      </div>
+      <div className="group-heading">
+        <h3>Sound layers</h3>
+        <button
+          className="text-link small"
+          onClick={() => {
+            updateMix({ layers: defaults(state.scene).layers })
+            if (state.mode === 'preview') listen()
+          }}
+        >
+          <RotateCcw size={14} />
+          Reset
+        </button>
+      </div>
+      {!layers.length && (
+        <p className="muted-copy">This scene is silent. Add a sound to begin a new mix.</p>
+      )}
+      <div className="layers">
+        {layers.map((layer, i) => {
+          const label = sounds[layer.id]
+          const Icon = soundIcons[layer.id]
+          return (
+            <div key={layer.id} className={'layer' + (layer.muted ? ' silent' : '')}>
+              <button
+                className="layer-name"
+                aria-label={'Replace ' + label}
+                title={'Replace ' + label}
+                onClick={() => setPick(i)}
+              >
+                <Icon size={18} />
+                <span>{label}</span>
+                <ChevronDown size={13} />
+              </button>
+              <Fader
+                label={label + ' volume'}
+                value={layer.level}
+                onChange={(level) => modify(i, { level, muted: false }, level > 0)}
+              />
+              <IconButton
+                label={(layer.muted || !layer.level ? 'Unmute ' : 'Mute ') + label}
+                onClick={() => {
+                  const enable = layer.muted || !layer.level
+                  modify(i, { muted: !enable, level: layer.level || 0.45 }, enable)
+                }}
+              >
+                <Speaker level={layer.level} silent={layer.muted} />
+              </IconButton>
+              <IconButton
+                className="remove"
+                label={'Remove ' + label}
+                onClick={() => updateMix({ layers: layers.filter((_, n) => n !== i) })}
+              >
+                <Minus size={17} />
+              </IconButton>
+            </div>
+          )
+        })}
+      </div>
+      <div className="panel-actions">
+        {layers.length < maxLayers ? (
+          <button className="text-link accent" onClick={() => setPick(layers.length)}>
+            <Plus size={18} />
+            Add sound
+          </button>
+        ) : (
+          <span className="muted-copy">Six layers in use</span>
+        )}
+        <button className="action" onClick={() => setSaving(true)}>
+          <BookmarkPlus size={16} />
+          Save mix
+        </button>
+      </div>
+    </>
+  )
+}

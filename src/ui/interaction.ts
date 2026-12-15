@@ -1,0 +1,135 @@
+import { get, set, toggleFavorite, usePlayer, notify } from '../state.ts'
+import { setVolume, step, toggleMute, togglePanel, togglePlayback } from '../player.ts'
+
+let revealAfter = 0
+export function hideControls() {
+  revealAfter = performance.now() + 460
+  const focus = document.activeElement
+  if (focus instanceof HTMLElement) focus.blur()
+  set({ hidden: true, panel: null, message: '' })
+}
+
+export function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {})
+    set({ hidden: false })
+  } else if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+    void document.documentElement
+      .requestFullscreen()
+      .then(hideControls)
+      .catch(() => {
+        hideControls()
+        notify('The controls are hidden. Tap to bring them back.')
+      })
+  } else {
+    hideControls()
+    notify('Tap anywhere to show controls')
+  }
+}
+export function mountInteraction() {
+  let idle: ReturnType<typeof setTimeout>
+  function reset() {
+    clearTimeout(idle)
+    if (get().mode !== 'playing' || get().panel || get().hidden) return
+    idle = setTimeout(() => {
+      const focus = document.activeElement
+      if (focus?.matches(':focus-visible') || document.querySelector('button:active, input:active'))
+        return
+      if (!get().panel && get().mode === 'playing') hideControls()
+    }, 5900)
+  }
+  function reveal() {
+    if (get().mode === 'asleep') set({ mode: 'paused', hidden: false })
+    else if (get().hidden) set({ hidden: false })
+    reset()
+  }
+  function moving(e: PointerEvent) {
+    if (e.pointerType === 'touch' || performance.now() < revealAfter || get().mode === 'asleep') return
+    if (e.movementX || e.movementY) reveal()
+    else reset()
+  }
+  function down(e: PointerEvent) {
+    const { panel, hidden } = get()
+    if (hidden) {
+      reveal()
+      return
+    }
+    if (panel && e.target instanceof Element && !e.target.closest('.panel,[data-panel]'))
+      set({ panel: null })
+    reset()
+  }
+  function fullscreen() {
+    const fullScreen = !!document.fullscreenElement
+    set({ fullScreen })
+    if (!fullScreen) reveal()
+  }
+  function key(e: KeyboardEvent) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    const el = e.target instanceof HTMLElement ? e.target : null
+    const { mode, panel, hidden } = get()
+    if (mode === 'asleep') {
+      e.preventDefault()
+      reveal()
+      return
+    }
+    if (e.key === 'Escape') {
+      if (panel) set({ panel: null })
+      else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+      reveal()
+      return
+    }
+    if (el?.matches('input:not([type=range]),textarea,select,[contenteditable]')) return
+    if (el?.matches('input[type=range]') && e.key.startsWith('Arrow')) return
+    if (e.key === 'Tab') {
+      reveal()
+      return
+    }
+    if (e.key === ' ' && el?.matches('button:focus-visible')) return
+    const commands: Record<string, () => void> = {
+      ' ': togglePlayback,
+      arrowright: () => step(1),
+      arrowleft: () => step(-1),
+      arrowup: () => setVolume(get().volume + 0.05),
+      arrowdown: () => setVolume(get().volume - 0.05),
+      m: toggleMute,
+      l: () => toggleFavorite(),
+      s: () => togglePanel('mix'),
+      v: () => togglePanel('style'),
+      t: () => togglePanel('timer'),
+      b: () => togglePanel('library'),
+      '?': () => togglePanel('help'),
+      f: toggleFullscreen,
+      h: () => (hidden ? reveal() : hideControls()),
+    }
+    const command = commands[e.key.toLowerCase()]
+    if (!command) return
+    e.preventDefault()
+    if (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    reveal()
+    command()
+    reset()
+  }
+
+  function checkFocus() {
+    if (document.activeElement?.matches(':focus-visible')) reveal()
+  }
+  const onChange = usePlayer.subscribe((state, prev) => {
+    if (state.mode !== prev.mode || state.panel !== prev.panel || state.hidden !== prev.hidden) reset()
+  })
+  window.addEventListener('keydown', key)
+  window.addEventListener('pointermove', moving)
+  window.addEventListener('pointerdown', down, true)
+  window.addEventListener('pointerup', reset)
+  document.addEventListener('fullscreenchange', fullscreen)
+  document.addEventListener('focusin', checkFocus)
+  return () => {
+    onChange()
+    clearTimeout(idle)
+    window.removeEventListener('keydown', key)
+    window.removeEventListener('pointermove', moving)
+    window.removeEventListener('pointerdown', down, true)
+    window.removeEventListener('pointerup', reset)
+    document.removeEventListener('fullscreenchange', fullscreen)
+    document.removeEventListener('focusin', checkFocus)
+  }
+}

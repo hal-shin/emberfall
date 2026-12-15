@@ -1,0 +1,238 @@
+import { useEffect, useRef } from 'react'
+import {
+  AudioLines,
+  ChevronUp,
+  EyeOff,
+  Heart,
+  LibraryBig,
+  Maximize,
+  Minimize,
+  Moon,
+  Palette,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+} from 'lucide-react'
+import { sceneById, sounds, styles, thumbnail } from './catalog.ts'
+import { mountScreen } from './engine/screen.ts'
+import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
+import { activeMix, toggleFavorite, usePlayer } from './state.ts'
+import { Gallery } from './ui/Gallery.tsx'
+import { hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
+import { PanelView } from './ui/Panels.tsx'
+import { Fader, IconButton, MuteButton, Remaining } from './ui/primitives.tsx'
+
+function Stage() {
+  const ref = useRef<HTMLDivElement>(null)
+  const { scene, style } = usePlayer()
+  useEffect(() => mountScreen(ref.current!), [])
+  return (
+    <div
+      className="stage"
+      ref={ref}
+      role="img"
+      aria-label={sceneById(scene).alt}
+      style={{ backgroundImage: 'url(' + thumbnail(scene, style) + ')' }}
+    />
+  )
+}
+
+function Header() {
+  const { panel, timer, fullScreen } = usePlayer()
+  return (
+    <header className="topbar">
+      <button
+        className="brand"
+        data-panel="help"
+        aria-label="About Emberfall and keyboard shortcuts"
+        title="About Emberfall · ?"
+        onClick={() => togglePanel('help')}
+        aria-expanded={panel === 'help'}
+      >
+        <img src="/ember.svg" alt="" />
+        <span>Emberfall</span>
+      </button>
+      <div className="tools">
+        <button
+          type="button"
+          className="tool"
+          data-panel="library"
+          onClick={() => togglePanel('library')}
+          aria-label="Library"
+          aria-expanded={panel === 'library'}
+          title="Library · B"
+        >
+          <LibraryBig size={19} />
+          <span>Library</span>
+        </button>
+        <button
+          type="button"
+          className={'tool timer' + (timer ? ' running' : '')}
+          data-panel="timer"
+          onClick={() => togglePanel('timer')}
+          aria-label="Sleep timer"
+          aria-expanded={panel === 'timer'}
+          title="Sleep timer · T"
+        >
+          <Moon size={19} />
+          {timer ? <Remaining /> : <span>Sleep timer</span>}
+        </button>
+        <span className="divider" />
+        <IconButton
+          label="Hide controls"
+          className="hide-controls"
+          title="Hide controls · H"
+          onClick={hideControls}
+        >
+          <EyeOff size={20} />
+        </IconButton>
+        <IconButton
+          label={fullScreen ? 'Exit full screen' : 'Full screen'}
+          title={fullScreen ? 'Exit full screen · F' : 'Full screen · F'}
+          onClick={toggleFullscreen}
+        >
+          {fullScreen ? <Minimize size={21} /> : <Maximize size={21} />}
+        </IconButton>
+      </div>
+    </header>
+  )
+}
+
+function Title() {
+  const state = usePlayer()
+  const { scene, favorites, muted, mode, volume } = state
+  const liked = favorites.includes(scene)
+  const tracks = activeMix(state)
+    .layers.filter((l) => !l.muted && l.level > 0)
+    .map((l) => sounds[l.id])
+  return (
+    <div className="now">
+      <div className="name-row">
+        <h1 key={scene} aria-live="polite">
+          {sceneById(scene).name}
+        </h1>
+        <IconButton
+          className={'heart' + (liked ? ' liked' : '')}
+          label={liked ? 'Remove from favorites' : 'Add to favorites'}
+          aria-pressed={liked}
+          onClick={() => toggleFavorite()}
+        >
+          <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+        </IconButton>
+      </div>
+      <button
+        className="tracklist"
+        data-panel="mix"
+        title="Edit sound layers"
+        onClick={() => togglePanel('mix')}
+      >
+        <AudioLines className="signal" size={18} />
+        <span>
+          {mode === 'playing' && (!volume || muted)
+            ? 'Sound muted'
+            : mode === 'paused'
+              ? 'Paused'
+              : tracks.length
+                ? tracks.join('  ·  ')
+                : 'No sound layers'}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+function Transport() {
+  const playing = usePlayer((s) => s.mode === 'playing')
+  return (
+    <div className="transport">
+      <IconButton className="skip" label="Previous scene" onClick={() => step(-1)}>
+        <SkipBack fill="currentColor" size={23} />
+      </IconButton>
+      <IconButton
+        className="play"
+        label={playing ? 'Pause' : 'Play with sound'}
+        onClick={togglePlayback}
+        title={playing ? 'Pause · Space' : 'Play with sound · Space'}
+      >
+        {playing ? (
+          <Pause size={25} fill="currentColor" strokeWidth={2.2} />
+        ) : (
+          <Play fill="currentColor" size={25} strokeWidth={1.7} className="triangle" />
+        )}
+      </IconButton>
+      <IconButton className="skip" label="Next scene" onClick={() => step(1)}>
+        <SkipForward fill="currentColor" size={23} />
+      </IconButton>
+    </div>
+  )
+}
+
+function SceneTools() {
+  const { panel, volume, style } = usePlayer()
+  return (
+    <div className="scene-tools">
+      <div className="quick-volume">
+        <MuteButton />
+        <Fader label="Volume" value={volume} onChange={setVolume} />
+      </div>
+      <button
+        className="scene-tool sound"
+        aria-label="Sound mixer"
+        title="Sound mixer · S"
+        data-panel="mix"
+        aria-expanded={panel === 'mix'}
+        onClick={() => togglePanel('mix')}
+      >
+        <SlidersHorizontal size={19} />
+        <span>Sounds</span>
+      </button>
+      <button
+        className="scene-tool style"
+        aria-label="Visual style"
+        title="Visual style · V"
+        data-panel="style"
+        aria-expanded={panel === 'style'}
+        onClick={() => togglePanel('style')}
+      >
+        <Palette size={20} />
+        <span>{styles[style]}</span>
+        <ChevronUp size={15} />
+      </button>
+    </div>
+  )
+}
+
+export default function App() {
+  const { mode, hidden, panel, message } = usePlayer()
+  useEffect(mountPlayer, [])
+  useEffect(mountInteraction, [])
+  return (
+    <main
+      className={'player' + (hidden ? ' clear' : '') + (mode === 'asleep' ? ' asleep' : '')}
+      onDoubleClick={(event) => {
+        if (event.target instanceof Element && event.target.matches('.stage, .stage canvas'))
+          toggleFullscreen()
+      }}
+    >
+      <Stage />
+      <div className="controls" inert={hidden}>
+        <div className="shade" />
+        <Header />
+        <footer>
+          <div className="control-row">
+            <Title />
+            <Transport />
+            <SceneTools />
+          </div>
+          <Gallery />
+        </footer>
+      </div>
+      {panel && <PanelView panel={panel} key={panel} />}
+      <div className="toast-slot" role="status">
+        {message && <div className="toast">{message}</div>}
+      </div>
+    </main>
+  )
+}
