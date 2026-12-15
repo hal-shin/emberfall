@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import { defaults, activeMix, get, maxLayers, updateMix, usePlayer, type Layer } from '../state.ts'
 import { soundIds, sounds, type SoundId } from '../catalog.ts'
-import { listen, setVolume } from '../player.ts'
+import { previewEdit, setVolume } from '../player.ts'
 import { Fader, IconButton, MuteButton, Speaker } from './primitives.tsx'
 import { SaveMix } from './Saved.tsx'
 
@@ -48,15 +48,22 @@ export function Mixer() {
   const layers = activeMix(state).layers
   const [pick, setPick] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
+  const [removed, setRemoved] = useState<{ layer: Layer; index: number }>()
+  useEffect(() => {
+    if (!removed) return
+    const timer = window.setTimeout(() => setRemoved(undefined), 6500)
+    return () => clearTimeout(timer)
+  }, [removed])
   useEffect(() => {
     setPick(null)
     setSaving(false)
+    setRemoved(undefined)
   }, [state.scene])
 
   function modify(index: number, patch: Partial<Layer>, audible = false) {
     const current = activeMix(get()).layers
     updateMix({ layers: current.map((layer, i) => (i === index ? { ...layer, ...patch } : layer)) })
-    if (audible) listen()
+    if (audible) previewEdit()
   }
 
   if (pick !== null) {
@@ -76,10 +83,11 @@ export function Mixer() {
                 className="sound-option"
                 key={id}
                 onClick={() => {
+                  setRemoved(undefined)
                   if (replacing) modify(pick, { id, muted: false, level: replacing.level || 0.5 }, true)
                   else {
                     updateMix({ layers: [...layers, { id, level: 0.45, muted: false }] })
-                    listen()
+                    previewEdit()
                   }
                   setPick(null)
                 }}
@@ -107,8 +115,9 @@ export function Mixer() {
         <button
           className="text-link small"
           onClick={() => {
+            setRemoved(undefined)
             updateMix({ layers: defaults(state.scene).layers })
-            if (state.mode === 'preview') listen()
+            previewEdit()
           }}
         >
           <RotateCcw size={14} />
@@ -151,7 +160,10 @@ export function Mixer() {
               <IconButton
                 className="remove"
                 label={'Remove ' + label}
-                onClick={() => updateMix({ layers: layers.filter((_, n) => n !== i) })}
+                onClick={() => {
+                  setRemoved({ layer, index: i })
+                  updateMix({ layers: layers.filter((_, n) => n !== i) })
+                }}
               >
                 <Minus size={17} />
               </IconButton>
@@ -159,6 +171,22 @@ export function Mixer() {
           )
         })}
       </div>
+      {removed && (
+        <div className="undo-row" role="status">
+          <span>Removed {sounds[removed.layer.id].toLowerCase()}</span>
+          <button
+            className="text-link accent"
+            onClick={() => {
+              const next = layers.slice()
+              next.splice(removed.index, 0, removed.layer)
+              updateMix({ layers: next })
+              setRemoved(undefined)
+            }}
+          >
+            Undo
+          </button>
+        </div>
+      )}
       <div className="panel-actions">
         {layers.length < maxLayers ? (
           <button className="text-link accent" onClick={() => setPick(layers.length)}>

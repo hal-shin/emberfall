@@ -72,12 +72,12 @@ function Header() {
           className={'tool timer' + (timer ? ' running' : '')}
           data-panel="timer"
           onClick={() => togglePanel('timer')}
-          aria-label="Sleep timer"
+          aria-label={timer ? undefined : 'Sleep timer'}
           aria-expanded={panel === 'timer'}
           title="Sleep timer · T"
         >
           <Moon size={19} />
-          {timer ? <Remaining /> : <span>Sleep timer</span>}
+          {timer ? <Remaining compact /> : <span>Sleep timer</span>}
         </button>
         <span className="divider" />
         <IconButton
@@ -144,24 +144,24 @@ function Title() {
 }
 
 function Transport() {
-  const playing = usePlayer((s) => s.mode === 'playing')
+  const state = usePlayer()
+  const { mode, volume, muted } = state
+  const noTracks = !activeMix(state).layers.some((layer) => !layer.muted && layer.level > 0)
+  const playing = mode === 'playing'
+  const label = playing ? 'Pause' : muted || !volume || noTracks ? 'Play muted' : 'Play with sound'
   return (
     <div className="transport">
       <IconButton className="skip" label="Previous scene" onClick={() => step(-1)}>
         <SkipBack fill="currentColor" size={23} />
       </IconButton>
-      <IconButton
-        className="play"
-        label={playing ? 'Pause' : 'Play with sound'}
-        onClick={togglePlayback}
-        title={playing ? 'Pause · Space' : 'Play with sound · Space'}
-      >
+      <IconButton className="play" label={label} onClick={togglePlayback} title={label + ' · Space'}>
         {playing ? (
           <Pause size={25} fill="currentColor" strokeWidth={2.2} />
         ) : (
           <Play fill="currentColor" size={25} strokeWidth={1.7} className="triangle" />
         )}
       </IconButton>
+      {mode === 'preview' && <span className="start-hint">{label}</span>}
       <IconButton className="skip" label="Next scene" onClick={() => step(1)}>
         <SkipForward fill="currentColor" size={23} />
       </IconButton>
@@ -179,7 +179,7 @@ function SceneTools() {
       </div>
       <button
         className="scene-tool sound"
-        aria-label="Sound mixer"
+        aria-label="Sounds, open sound mixer"
         title="Sound mixer · S"
         data-panel="mix"
         aria-expanded={panel === 'mix'}
@@ -190,7 +190,7 @@ function SceneTools() {
       </button>
       <button
         className="scene-tool style"
-        aria-label="Visual style"
+        aria-label={styles[style] + ', visual style'}
         title="Visual style · V"
         data-panel="style"
         aria-expanded={panel === 'style'}
@@ -205,11 +205,12 @@ function SceneTools() {
 }
 
 export default function App() {
-  const { mode, hidden, panel, message } = usePlayer()
+  const { mode, hidden, panel, message, muted, volume } = usePlayer()
   useEffect(mountPlayer, [])
   useEffect(mountInteraction, [])
   return (
     <main
+      data-silent={mode !== 'playing' || muted || !volume}
       className={'player' + (hidden ? ' clear' : '') + (mode === 'asleep' ? ' asleep' : '')}
       onDoubleClick={(event) => {
         if (event.target instanceof Element && event.target.matches('.stage, .stage canvas'))
@@ -220,7 +221,7 @@ export default function App() {
       <div className="controls" inert={hidden}>
         <div className="shade" />
         <Header />
-        <footer>
+        <footer data-sheet-open={!!panel}>
           <div className="control-row">
             <Title />
             <Transport />

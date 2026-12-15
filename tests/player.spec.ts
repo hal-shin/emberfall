@@ -1,0 +1,432 @@
+import { test, expect, type Page } from '@playwright/test'
+import { AxeBuilder } from '@axe-core/playwright'
+import { scenes, styleIds, styles } from '../src/catalog.ts'
+
+declare global {
+  interface Window {
+    meter?: AnalyserNode
+    offset: number
+    sourceType?: string
+  }
+}
+
+const button = (page: Page, name: string) => {
+  const controlNames: Record<string, RegExp> = {
+    'Sound mixer': /^Sounds, open sound mixer$/,
+    'Visual style': /, visual style$/,
+    'Sleep timer': /^Sleep timer/,
+  }
+  return page.getByRole('button', { name: controlNames[name] ?? name, exact: true })
+}
+const stage = (page: Page) => page.locator('.stage')
+const screen = (page: Page) => page.locator('.stage canvas').first()
+const errors = new WeakMap<Page, string[]>()
+const closePanel = (page: Page) => button(page, 'Close panel').click()
+const url = process.env.EMBERFALL_URL || '/'
+test.beforeEach(async ({ page }) => {
+  const messages: string[] = []
+  errors.set(page, messages)
+  page.on('pageerror', (error) => messages.push(error.message))
+  page.on('response', (res) => {
+    if (res.status() >= 400) messages.push(res.status() + ' ' + res.url())
+  })
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') messages.push(msg.text())
+  })
+  await page.addInitScript(() => {
+    // Observe signal at the actual output of the production graph. Do not
+    // replace the audio context, sample clock, worklet, or renderer.
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (this: AudioNode, ...args: Parameters<typeof connect>) {
+      if (
+        this.constructor.name === 'AudioWorkletNode' ||
+        this.constructor.name === 'ScriptProcessorNode'
+      )
+        window.sourceType = this.constructor.name
+      if (this instanceof DynamicsCompressorNode) {
+        const meter = (window.meter = this.context.createAnalyser())
+        meter.fftSize = 2048
+        Reflect.apply(connect, this, [meter])
+      }
+      return Reflect.apply(connect, this, args)
+    } as typeof connect
+    const now = Date.now.bind(Date)
+    window.offset = 0
+    Date.now = () => now() + window.offset
+  })
+})
+test.afterEach(async ({ page }) => {
+  expect(errors.get(page)).toEqual([])
+})
+
+async function open(page: Page) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await expect(stage(page)).toHaveAttribute('aria-busy', 'false')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'alpine')
+  await page.evaluate(() => document.fonts.ready)
+}
+async function frame(page: Page) {
+  return screen(page).evaluate((element: HTMLCanvasElement) => {
+    const c = document.createElement('canvas')
+    c.width = 140
+    c.height = 91
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(element, 0, 0, c.width, c.height)
+    const data = ctx.getImageData(0, 0, c.width, c.height).data
+    let hash = 0,
+      energy = 0
+    for (let i = 0; i < data.length; i += 4) {
+      hash = Math.imul(hash ^ data[i] ^ (data[i + 1] << 8) ^ (data[i + 2] << 16), 16777619)
+      energy += data[i] + data[i + 1] + data[i + 2]
+    }
+    return { hash, energy }
+  })
+}
+async function rms(page: Page) {
+  return page.evaluate(() => {
+    const meter = window.meter
+    if (!meter || meter.context.state !== 'running') return 0
+    const s = new Float32Array(meter.fftSize)
+    meter.getFloatTimeDomainData(s)
+    return Math.sqrt(s.reduce((a, b) => a + b * b, 0) / s.length)
+  })
+}
+async function audible(page: Page) {
+  await expect.poll(() => rms(page), { timeout: 11000 }).toBeGreaterThan(0.001)
+}
+
+test('live silent preview, audio through the output graph, pause and resume', async ({
+  page,
+  browserName,
+}) => {
+  await open(page)
+  const first = await frame(page)
+  expect(first.energy).toBeGreaterThan(70000)
+  await expect.poll(async () => (await frame(page)).hash).not.toBe(first.hash)
+  expect(await rms(page)).toBe(0)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  const engine = await page.evaluate(() => ({
+    source: window.sourceType,
+    secure: window.isSecureContext,
+  }))
+  console.log(browserName, engine, await stage(page).getAttribute('data-renderer'))
+  if (engine.secure) expect(engine.source).toBe('AudioWorkletNode')
+  await page.keyboard.press('m')
+  await expect.poll(() => rms(page)).toBeLessThan(0.0001)
+  await page.keyboard.press('m')
+  await audible(page)
+  await button(page, 'Pause').click()
+  await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')
+  const paused = await frame(page)
+  await page.waitForTimeout(350)
+  expect(await frame(page)).toEqual(paused)
+  await page.keyboard.press('Space')
+  await audible(page)
+})
+
+test('compose, save, restore, rename and delete an independent mix', async ({ page }) => {
+  await open(page)
+  await button(page, 'Sound mixer').click()
+  await button(page, 'Replace Night insects').click()
+  await button(page, 'Brown noise').click()
+  await audible(page)
+  await button(page, 'Mute Brown noise').click()
+  await button(page, 'Add sound').click()
+  await button(page, 'White noise').click()
+  await page.getByRole('slider', { name: 'White noise volume' }).press('End')
+  await page.getByRole('slider', { name: 'White noise volume' }).press('ArrowLeft')
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('99')
+  await button(page, 'Remove Soft wind').click()
+  await button(page, 'Save mix').click()
+  await page.getByLabel('Mix name').fill('Fireside focus')
+  await button(page, 'Save mix').click()
+  await closePanel(page)
+  await button(page, 'Add to favorites').click()
+  await button(page, 'Tokyo Rain').click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tokyo Rain')
+  await button(page, 'Sound mixer').click()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveCount(0)
+  await closePanel(page)
+  await button(page, 'Lakeside Fire').click()
+  await button(page, 'Sound mixer').click()
+  await expect(button(page, 'Unmute Brown noise')).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'White noise volume' })).toHaveValue('99')
+  await button(page, 'Reset').click()
+  await closePanel(page)
+  await page.reload()
+  await expect(button(page, 'Remove from favorites')).toBeVisible()
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  expect(await rms(page)).toBe(0)
+  await button(page, 'Library').click()
+  await button(page, 'Edit Fireside focus').click()
+  await page.getByLabel('Mix name').fill('Quiet fire')
+  await button(page, 'Update mix').click()
+  await page.getByRole('button', { name: /^Quiet fire/ }).click()
+  await audible(page)
+  await button(page, 'Sound mixer').click()
+  await expect(button(page, 'Unmute Brown noise')).toBeVisible()
+  await closePanel(page)
+  await button(page, 'Library').click()
+  await button(page, 'Delete Quiet fire').click()
+  await button(page, 'Delete').click()
+  await expect(page.getByText('Quiet fire')).toHaveCount(0)
+})
+
+test('sleep ends in darkness and silence, first tap only wakes the scene', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await button(page, 'Sleep timer').click()
+  await page.getByLabel('Custom minutes').fill('1')
+  await button(page, 'Start').click()
+  await audible(page)
+  await button(page, 'Sleep timer').click()
+  await page.getByRole('switch', { name: 'Wind down' }).click()
+  await page.getByRole('switch', { name: 'Wind down' }).click()
+  await button(page, '15 min').click()
+  await expect(page.locator('.panel .remaining')).toHaveText(/^(15|16):/)
+  await closePanel(page)
+  await page.evaluate(() => (window.offset += 960500))
+  await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect.poll(() => rms(page)).toBe(0)
+  await page.mouse.click(189, 560)
+  await expect(page.locator('.player')).not.toHaveClass(/asleep/)
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  await expect(page.locator('.panel')).toHaveCount(0)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+})
+
+test('keyboard access, auto-hide, focus and recovery', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Space')
+  await audible(page)
+  await expect(page.locator('.controls')).toHaveAttribute('inert', '', { timeout: 9000 })
+  await page.mouse.move(55, 221)
+  await expect(button(page, 'Pause')).toBeVisible()
+  await page.keyboard.press('s')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await page.keyboard.press('ArrowLeft')
+  await expect(stage(page)).toHaveAttribute('data-scene', 'alpine')
+  await page.keyboard.press('h')
+  await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Pause')).toBeVisible()
+})
+
+test('all scenes and styles are distinct, moving, selectable and retain brightness', async ({
+  page,
+}) => {
+  test.setTimeout(180000)
+  await page.setViewportSize({ width: 848, height: 480 })
+  await open(page)
+  const hashes = new Set()
+  for (const style of styleIds) {
+    await button(page, 'Visual style').click()
+    await button(page, styles[style]).click()
+    await expect(stage(page)).toHaveAttribute('data-style', style)
+    await closePanel(page)
+    for (const scene of scenes) {
+      await button(page, scene.name).click()
+      await expect(stage(page)).toHaveAttribute('data-scene', scene.id)
+      const before = await frame(page)
+      expect(before.energy).toBeGreaterThan(75000)
+      expect(hashes.has(before.hash)).toBeFalsy()
+      hashes.add(before.hash)
+      await expect.poll(async () => (await frame(page)).hash).not.toEqual(before.hash)
+    }
+  }
+  expect(hashes.size).toEqual(30)
+  await button(page, 'Visual style').click()
+  await page.getByRole('slider', { name: 'Brightness' }).press('Home')
+  await closePanel(page)
+  await page.reload()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'galaxy')
+  await expect(stage(page)).toHaveAttribute('data-style', 'pixel')
+  await button(page, 'Visual style').click()
+  await expect(page.getByRole('slider', { name: 'Brightness' })).toHaveValue('15')
+})
+
+test('software fallback draws and plays even without worklets or WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...args: unknown[]
+    ) {
+      return type === 'webgl2' ? null : Reflect.apply(original, this, [type, ...args])
+    } as typeof original
+    Object.defineProperty(AudioContext.prototype, 'audioWorklet', { get: () => undefined })
+  })
+  await open(page)
+  await expect(stage(page)).toHaveAttribute('data-renderer', 'canvas')
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  expect(await page.evaluate(() => window.sourceType)).toBe('ScriptProcessorNode')
+  for (const s of scenes) {
+    await button(page, s.name).click()
+    await expect(stage(page)).toHaveAttribute('data-scene', s.id)
+    const f = await frame(page)
+    await expect.poll(async () => (await frame(page)).hash).not.toBe(f.hash)
+  }
+})
+
+test('controls fit small, tall and wide viewports without horizontal document scrolling', async ({
+  page,
+}) => {
+  await open(page)
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [812, 375],
+    [768, 1024],
+    [1024, 768],
+    [1366, 768],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await button(page, 'Sound mixer').click()
+    const failures = await page.evaluate(() => {
+      const list: string[] = []
+      for (const el of document.querySelectorAll(
+        '.panel, .panel .layer, header, .control-row, .transport, h1,.scene-tool',
+      )) {
+        const r = el.getBoundingClientRect()
+        if (r.left < -1 || r.right > window.innerWidth + 1 || r.top < 0 || r.y > window.innerHeight)
+          list.push(el.className)
+      }
+      for (const el of document.querySelectorAll(
+        '.panel-inner, .controls, header, .layer,.control-row',
+      )) {
+        if (el.scrollWidth > el.clientWidth + 1) list.push('overflow: ' + el.className)
+      }
+      return list
+    })
+    expect(failures, width + '×' + height).toEqual([])
+    await closePanel(page)
+  }
+})
+
+test('accessibility scan of the player and every panel', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Scan in Chromium')
+  await open(page)
+  for (const name of [
+    '',
+    'Sound mixer',
+    'Visual style',
+    'Library',
+    'Sleep timer',
+    'About Emberfall and keyboard shortcuts',
+  ]) {
+    if (name) await button(page, name).click()
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    expect
+      .soft(
+        violations.map((v) => [v.id, v.nodes.map((n) => [n.target, n.failureSummary])]),
+        name || 'Default player',
+      )
+      .toEqual([])
+    if (name) await closePanel(page)
+  }
+})
+
+test('layer edits respect master mute and pause, and removal is reversible', async ({ page }) => {
+  await open(page)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  await page.keyboard.press('m')
+  await expect.poll(() => rms(page)).toBeLessThan(0.0001)
+  await button(page, 'Sound mixer').click()
+  await button(page, 'Remove Night insects').click()
+  await expect(button(page, 'Replace Night insects')).toHaveCount(0)
+  await button(page, 'Undo').click()
+  await expect(page.getByRole('slider', { name: 'Night insects volume' })).toHaveValue('22')
+  await button(page, 'Add sound').click()
+  await button(page, 'Pink noise').click()
+  await page.getByRole('slider', { name: 'Pink noise volume' }).press('ArrowRight')
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Turn sound on' })).toBeVisible()
+  await expect.poll(() => rms(page)).toBeLessThan(0.0001)
+  await closePanel(page)
+  await page.keyboard.press('m')
+  await audible(page)
+  await button(page, 'Pause').click()
+  await button(page, 'Sound mixer').click()
+  await button(page, 'Replace Soft wind').click()
+  await button(page, 'White noise').click()
+  await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')
+  await expect(button(page, 'Play with sound')).toBeVisible()
+})
+
+test.describe('touchscreen', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 568 } })
+  test('first tap only reveals controls, including over the play button', async ({ page }) => {
+    await open(page)
+    await button(page, 'Play with sound').tap()
+    await audible(page)
+    const bounds = await button(page, 'Pause').boundingBox()
+    if (!bounds) throw Error('Pause button not visible')
+    await page.keyboard.press('h')
+    await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    await expect(button(page, 'Pause')).toBeVisible()
+    await audible(page)
+    await button(page, 'Sleep timer').tap()
+    await button(page, '120 min').tap()
+    await expect(button(page, 'Sleep timer')).toHaveAccessibleName(/Sleep timer, 120 min left/)
+    const header = page.locator('header')
+    expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    await button(page, 'Sleep timer').tap()
+    await button(page, 'Turn off').tap()
+    await button(page, 'Close panel').tap()
+    await expect(page.locator('footer')).toBeVisible()
+    await button(page, 'Pause').tap()
+    await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')
+  })
+})
+
+// Real clocks matter here. The visual fade is scheduled against wall time and
+// the audio fade runs independently on a sample clock (even in a hidden tab).
+if (process.env.EMBERFALL_STEADY) {
+  test('a complete one-minute wind down ends in stillness and silence', async ({ page }) => {
+    test.setTimeout(90000)
+    await page.setViewportSize({ width: 992, height: 620 })
+    await open(page)
+    await button(page, 'Sleep timer').click()
+    await page.getByLabel('Custom minutes').fill('1')
+    await button(page, 'Start').click()
+    const started = Date.now()
+    await audible(page)
+    const samples: { ms: number; light: number; amplitude: number }[] = []
+    const hashes = new Set<number>()
+    while (Date.now() - started < 57000) {
+      await page.waitForTimeout(1800)
+      const picture = await frame(page)
+      const amplitude = await rms(page)
+      hashes.add(picture.hash)
+      samples.push({ ms: Date.now() - started, light: picture.energy, amplitude })
+    }
+    expect(samples.length).toBeGreaterThan(22)
+    expect(hashes.size).toBe(samples.length)
+    const early = samples.filter((s) => s.ms > 5000 && s.ms < 35000)
+    const late = samples.filter((s) => s.ms > 52500)
+    for (const key of ['amplitude', 'light'] as const) {
+      const average = (set: typeof samples) => set.reduce((n, s) => n + s[key], 0) / set.length
+      console.log(key, average(early), average(late))
+      expect(average(early)).toBeGreaterThan(0)
+      expect(average(late)).toBeLessThan(average(early) * 0.5)
+    }
+    await expect(page.locator('.player')).toHaveClass(/asleep/)
+    await expect(stage(page)).toBeHidden()
+    await expect.poll(() => rms(page)).toBe(0)
+    await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')
+    await page.mouse.move(103, 51)
+    await expect(stage(page)).toBeHidden()
+  })
+}

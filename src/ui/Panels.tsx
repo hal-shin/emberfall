@@ -143,7 +143,10 @@ function TimerPanel() {
       <div className="setting">
         <div>
           <strong>Wind down</strong>
-          <p>Let the scene grow quiet and fade to black before the timer ends.</p>
+          <p>
+            Slow the scene over the last 10 minutes, or half of a shorter timer. Fade to black and
+            silence.
+          </p>
         </div>
         <Switch label="Wind down" checked={burnDown} onChange={(value) => set({ burnDown: value })} />
       </div>
@@ -236,7 +239,7 @@ export function PanelView({ panel }: { panel: Panel }) {
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),select',
+          'button:not(:disabled),input:not(:disabled),select,[tabindex="0"]',
         )
         const first = nodes[0],
           last = nodes[nodes.length - 1]
@@ -266,7 +269,7 @@ export function PanelView({ panel }: { panel: Panel }) {
           <X size={20} />
         </IconButton>
       </div>
-      <div className="panel-inner">
+      <div className="panel-inner" tabIndex={panel === 'help' ? 0 : undefined}>
         <Body />
       </div>
     </section>

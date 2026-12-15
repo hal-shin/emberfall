@@ -40,7 +40,12 @@ export function step(direction: number) {
   activate(sceneIds[(index + direction + sceneIds.length) % sceneIds.length])
 }
 
-export function listen() {
+// Preview the first edit, but never override an explicit master mute or pause.
+export function previewEdit() {
+  if (get().mode === 'preview') play()
+}
+
+function listen() {
   const { volume } = get()
   set({ volume: volume || 0.45, muted: false })
   play()
@@ -69,7 +74,7 @@ export function setSleep(minutes: number) {
 }
 
 function updateMedia() {
-  if (!('mediaSession' in navigator)) return
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return
   const { scene, mode, style } = get()
   if (mode === 'preview') return
   navigator.mediaSession.playbackState = mode === 'playing' ? 'playing' : 'paused'

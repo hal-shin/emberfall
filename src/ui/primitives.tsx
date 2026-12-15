@@ -80,7 +80,7 @@ export function Switch({
     </button>
   )
 }
-export function Remaining() {
+export function Remaining({ compact = false }: { compact?: boolean }) {
   const timer = usePlayer((s) => s.timer)
   const [now, update] = useState(Date.now)
   useEffect(() => {
@@ -91,6 +91,13 @@ export function Remaining() {
   }, [timer])
   if (!timer) return null
   const sec = Math.max(0, Math.ceil((timer.end - now) / 1000))
+  if (compact)
+    return (
+      <span className="remaining">
+        <span className="sr-only">Sleep timer, </span>
+        {sec < 60 ? '<1' : Math.ceil(sec / 60)} min<span className="sr-only"> left</span>
+      </span>
+    )
   return (
     <span className="remaining">
       {Math.floor(sec / 60)}:{String(sec % 60).padStart(2, '0')}

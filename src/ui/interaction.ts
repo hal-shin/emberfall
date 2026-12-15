@@ -3,7 +3,10 @@ import { setVolume, step, toggleMute, togglePanel, togglePlayback } from '../pla
 
 let revealAfter = 0
 export function hideControls() {
-  revealAfter = performance.now() + 460
+  conceal(460)
+}
+function conceal(delay: number) {
+  revealAfter = performance.now() + delay
   const focus = document.activeElement
   if (focus instanceof HTMLElement) focus.blur()
   set({ hidden: true, panel: null, message: '' })
@@ -35,7 +38,7 @@ export function mountInteraction() {
       const focus = document.activeElement
       if (focus?.matches(':focus-visible') || document.querySelector('button:active, input:active'))
         return
-      if (!get().panel && get().mode === 'playing') hideControls()
+      if (!get().panel && get().mode === 'playing') conceal(0)
     }, 5900)
   }
   function reveal() {
@@ -48,14 +51,27 @@ export function mountInteraction() {
     if (e.movementX || e.movementY) reveal()
     else reset()
   }
+  // Mobile browsers may retarget the synthesized click after pointerup.
+  // Suppress just the click belonging to a reveal, never a later tap or a key.
+  let revealing = false
+  function click(e: MouseEvent) {
+    if (!revealing || e.detail === 0) return
+    revealing = false
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
   function down(e: PointerEvent) {
     const { panel, hidden } = get()
+    revealing = hidden
     if (hidden) {
+      e.stopPropagation()
       reveal()
       return
     }
-    if (panel && e.target instanceof Element && !e.target.closest('.panel,[data-panel]'))
+    if (panel && e.target instanceof Element && !e.target.closest('.panel,[data-panel]')) {
+      if (e.target.closest('.stage')) e.stopPropagation()
       set({ panel: null })
+    }
     reset()
   }
   function fullscreen() {
@@ -119,6 +135,7 @@ export function mountInteraction() {
   window.addEventListener('keydown', key)
   window.addEventListener('pointermove', moving)
   window.addEventListener('pointerdown', down, true)
+  window.addEventListener('click', click, true)
   window.addEventListener('pointerup', reset)
   document.addEventListener('fullscreenchange', fullscreen)
   document.addEventListener('focusin', checkFocus)
@@ -128,6 +145,7 @@ export function mountInteraction() {
     window.removeEventListener('keydown', key)
     window.removeEventListener('pointermove', moving)
     window.removeEventListener('pointerdown', down, true)
+    window.removeEventListener('click', click, true)
     window.removeEventListener('pointerup', reset)
     document.removeEventListener('fullscreenchange', fullscreen)
     document.removeEventListener('focusin', checkFocus)
