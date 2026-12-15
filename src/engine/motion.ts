@@ -4,7 +4,8 @@ import { createWeather, randomStream, type Weather } from './weather.ts'
 const tau = 2 * Math.PI
 const seed32 = () => crypto.getRandomValues(new Uint32Array(1))[0]
 export type Cue =
-  { kind: 'train'; direction: number; duration: number } | { kind: 'lightning' | 'stoke' }
+  | { kind: 'train'; direction: number; duration: number }
+  | { kind: 'lightning' | 'stoke' | 'page' | 'cup' | 'bridge' }
 
 export type Particle = {
   x: number
@@ -42,7 +43,7 @@ export class Motion {
   brightness = 1
   weather: Weather
   events = new Float32Array([-1, 1, -1, 0])
-  // World position, age, and stoke strength of the last tap.
+  // World position, age and strength of the last interaction.
   pulse = new Float32Array([0, 0, 10, 0])
   streak = new Float32Array([0.5, 0.12, 0.42, 1])
   flow = 0
@@ -88,6 +89,35 @@ export class Motion {
     if (this.motion < 0.5 || this.pulse[2] < 0.32) return
     const r = this.random
     const id = this.scene.id
+    if (id === 'library' || id === 'cafe' || id === 'train') {
+      if (this.power <= 0.01) return
+      const inBook = Math.abs(x - 0.5) < 0.235 && Math.abs(y - (this.tall ? 0.49 : 0.68)) < 0.105
+      const inCup = Math.abs(x - 0.52) < 0.154 && Math.abs(y - (this.tall ? 0.46 : 0.66)) < 0.155
+      if (id === 'library') {
+        if (this.pulse[2] < 1.35) return
+        this.pulse.set([x, y, 0, inBook ? 1 : 0])
+        if (inBook) this.onCue?.({ kind: 'page' })
+        for (const p of this.particles) {
+          const distance = Math.hypot((p.x - x) * (this.tall ? 0.56 : 1.78), p.y - y)
+          if (distance > 0.34) continue
+          const impulse = 1 - distance / 0.34
+          p.vy -= impulse * 0.14
+          p.vx += (p.x - x) * impulse * 0.69
+        }
+      } else if (id === 'cafe') {
+        if (this.pulse[3] && this.pulse[2] < 1.55) return
+        this.pulse.set([x, y, 0, inCup ? 1 : 0])
+        if (inCup) this.onCue?.({ kind: 'cup' })
+      } else if (
+        this.pulse[2] >= 5 &&
+        Math.abs(x - 0.5) < 0.31 &&
+        Math.abs(y - (this.tall ? 0.34 : 0.4)) < (this.tall ? 0.1 : 0.23)
+      ) {
+        this.pulse.set([x, y, 0, 1])
+        this.onCue?.({ kind: 'bridge' })
+      }
+      return
+    }
     const fire =
       id === 'hearth' ||
       (id === 'alpine' &&
@@ -163,6 +193,9 @@ export class Motion {
         break
       case 'hearth':
         add(SPARK, 102)
+        break
+      case 'library':
+        add(MOTE, 170)
         break
       case 'snow':
         add(SNOW, 860)
@@ -240,6 +273,14 @@ export class Motion {
         p.size = 0.0016 + 0.004 * z
         break
       default:
+        if (this.scene.id === 'library') {
+          p.x = 0.11 + r() * 0.73
+          p.y = this.tall ? 0.22 + r() * 0.32 : 0.11 + r() * 0.6
+          p.vy = -0.002 - z * 0.008
+          p.vx = (r() - 0.43) * 0.012
+          p.size *= this.tall ? 0.48 : 0.93
+          break
+        }
         if (this.scene.id === 'alpine') {
           p.x = r()
           p.y = this.tall ? 0.32 + r() * 0.14 : 0.432 + r() * 0.3
@@ -367,6 +408,17 @@ export class Motion {
           p.x += dt * 0.0045 * Math.sin(a)
           p.y += dt * 0.003 * Math.cos(a)
           p.opacity = fade * (0.41 + 0.24 * Math.sin(a * 0.9)) * (p.kind === PLANKTON ? 0.68 : 0.93)
+          if (this.scene.id === 'library') {
+            const lamp = Math.hypot(
+              (p.x - 0.37) * (this.tall ? 0.63 : 1.49),
+              p.y - (this.tall ? 0.44 : 0.54),
+            )
+            p.opacity *=
+              enabled * Math.min(1, this.power * 3) * (0.34 + 0.84 * Math.max(0, 1 - 3.8 * lamp))
+            p.vx *= 1 - 0.57 * dt
+            p.vy += dt * (-0.005 - p.vy) * 1.08
+            p.x += drift * (0.004 + 0.005 * Math.sin(p.offset + this.drift * 0.56))
+          }
       }
       p.x += dt * p.vx
       p.y += dt * p.vy

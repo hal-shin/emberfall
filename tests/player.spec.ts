@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { AxeBuilder } from '@axe-core/playwright'
-import { scenes, styleIds, styles } from '../src/catalog.ts'
+import { scenes, sounds, styleIds, styles } from '../src/catalog.ts'
 
 declare global {
   interface Window {
@@ -567,11 +567,13 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
   for (const name of [
     '',
     'Sound mixer',
+    'Add sound',
     'Visual style',
     'Library',
     'Sleep timer',
     'About Emberfall and keyboard shortcuts',
   ]) {
+    if (name === 'Add sound') await button(page, 'Sound mixer').click()
     if (name) await button(page, name).click()
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -584,6 +586,75 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
       .toEqual([])
     if (name) await closePanel(page)
   }
+})
+
+test('the room mixer on a phone can audition a single page and softly swap in any other layer', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto(url + '#library', { waitUntil: 'domcontentloaded' })
+  await expect(stage(page)).toHaveAttribute('data-scene', 'library')
+  await button(page, 'Sound mixer').click()
+  await button(page, 'Solo Turning pages').click()
+  await expect(button(page, 'Full mix')).toBeVisible()
+  await expect.poll(() => rms(page), { intervals: [50, 50, 100], timeout: 7000 }).toBeGreaterThan(0.0003)
+  await button(page, 'Full mix').click()
+  await button(page, 'Add sound').click()
+  for (const label of ['Rooms & travel', 'Outdoors', 'Tones & noise']) {
+    await expect(page.getByRole('group', { name: label })).toBeVisible()
+  }
+  const available = page.locator('.sound-option')
+  expect((await available.allTextContents()).sort()).toEqual(
+    Object.values(sounds)
+      .filter((name) => !['Room tone', 'Turning pages', 'Soft pencil'].includes(name))
+      .sort(),
+  )
+  await button(page, 'Train wheels').click()
+  await expect(button(page, 'Replace Train wheels')).toBeInViewport()
+  const level = (name: string) => page.getByRole('slider', { name: name + ' volume' })
+  await expect(level('Train wheels')).toHaveValue('18')
+  await button(page, 'Replace Train wheels').click()
+  await button(page, 'Coffee cups').click()
+  await expect(level('Coffee cups')).toHaveValue('8')
+  await button(page, 'Replace Coffee cups').click()
+  await button(page, 'Rain on glass').click()
+  await expect(level('Rain on glass')).toHaveValue('8')
+  await level('Rain on glass').press('Home')
+  await button(page, 'Unmute Rain on glass').click()
+  await expect(level('Rain on glass')).toHaveValue('20')
+  await button(page, 'Reset').click()
+  await expect(level('Rain on glass')).toHaveCount(0)
+  await expect(level('Turning pages')).toHaveValue('14')
+  await closePanel(page)
+  await audible(page)
+})
+
+test('the selected room stays visible through rotation and keeps the same live mix', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await button(page, 'Sleeper Train').click()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'train')
+  await audible(page)
+  for (const [width, height] of [
+    [390, 844],
+    [844, 390],
+    [768, 1024],
+    [1280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(stage(page)).toHaveAttribute('aria-busy', 'false')
+    await expect(button(page, 'Sleeper Train')).toBeInViewport({ ratio: 0.95 })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sleeper Train')
+    const image = await frame(page)
+    await expect.poll(async () => (await frame(page)).hash).not.toEqual(image.hash)
+    await audible(page)
+    await page.mouse.move(width * 0.43, height * 0.39)
+  }
+  await button(page, 'Sound mixer').click()
+  await expect(button(page, 'Replace Carriage hum')).toBeVisible()
+  await expect(button(page, 'Replace Train wheels')).toBeVisible()
 })
 
 test('Solo isolates the selected sound at the output without rewriting the mix', async ({ page }) => {
@@ -764,6 +835,25 @@ test('the stage sends synchronized sound only for intentional taps', async ({ pa
   await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
   await page.mouse.click(455, 313)
   await expect.poll(() => cues).toEqual(['stoke', 'train'])
+  for (const [width, height] of [
+    [1000, 640],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const [id, label, kind, top] of [
+      ['library', 'Midnight Library', 'page', width > height ? 0.59 : 0.49],
+      ['cafe', 'Corner Café', 'cup', width > height ? 0.5 : 0.45],
+      ['train', 'Sleeper Train', 'bridge', width > height ? 0.4 : 0.34],
+    ] as const) {
+      await button(page, label).click()
+      await expect(stage(page)).toHaveAttribute('data-scene', id)
+      await screen(page).evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+      const previous = cues.length
+      await page.mouse.click(width * 0.5, height * top)
+      await page.mouse.click(width * 0.5, height * top)
+      await expect.poll(() => cues.slice(previous)).toEqual([kind])
+    }
+  }
 })
 
 test('scene rotation waits for a panel to close and sleep takes precedence', async ({ page }) => {

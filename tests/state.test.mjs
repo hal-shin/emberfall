@@ -1,10 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { backdrop, scenes, soundIds, styleIds, thumbnail } from '../src/catalog.ts'
+import {
+  backdrop,
+  entryLevel,
+  hasPortrait,
+  sceneById,
+  scenes,
+  soundIds,
+  styleIds,
+  thumbnail,
+} from '../src/catalog.ts'
 import { LAYERS } from '../public/audio/engine.js'
 import { defaults, levels, parseSettings, sleepProgress } from '../src/state.ts'
 import { Motion } from '../src/engine/motion.ts'
+import { roomAnchor } from '../src/engine/rooms.ts'
 
 test('every combination has a local preview and all the art and sound it needs', () => {
   assert.deepEqual(soundIds, LAYERS)
@@ -13,11 +23,96 @@ test('every combination has a local preview and all the art and sound it needs',
       const url = backdrop(scene.id, style)
       if (url) assert.ok(existsSync('public' + url), url)
       assert.ok(existsSync('public' + thumbnail(scene.id, style)))
-      if (scene.id === 'alpine') assert.ok(existsSync('public' + backdrop(scene.id, style, true)))
+      const portrait = backdrop(scene.id, style, true)
+      if (hasPortrait(scene.id)) {
+        assert.notEqual(portrait, url)
+        assert.ok(existsSync('public' + portrait), portrait)
+      } else assert.equal(portrait, url)
     }
     assert.ok(
       defaults(scene.id).layers.every((s) => s.level > 0 && s.level <= 1 && LAYERS.includes(s.id)),
     )
+  }
+})
+
+test('the quieter defaults reach visual-only edits without overwriting any personal mixes', () => {
+  const layers = [
+    { id: 'fire', level: 0.91, muted: false },
+    { id: 'brown', level: 0.19, muted: false },
+  ]
+  const recipe = { layers, strength: 0.38, brightness: 0.7, pixelSize: 'Chunky' }
+  const preset = { id: 'one', name: 'My fireplace', scene: 'hearth', style: 'pixel', recipe }
+  const previous = {
+    scene: 'hearth',
+    mixes: { hearth: recipe },
+    sharedLayers: layers,
+    presets: [preset],
+  }
+  const saved = parseSettings(JSON.stringify(previous))
+  assert.deepEqual(saved.mixes.hearth, { ...recipe, layers: defaults('hearth').layers })
+  assert.deepEqual(saved.presets, [preset])
+  assert.deepEqual(saved.sharedLayers, layers)
+  assert.deepEqual(parseSettings(JSON.stringify({ ...previous, mixVersion: 2 })).mixes.hearth, recipe)
+  for (const layers of [
+    [{ id: 'fire', level: 0.89, muted: false }, recipe.layers[1]],
+    [recipe.layers[0], { ...recipe.layers[1], muted: true }],
+    recipe.layers.toReversed(),
+    [],
+  ]) {
+    const custom = { ...recipe, layers }
+    assert.deepEqual(parseSettings(JSON.stringify({ mixes: { hearth: custom } })).mixes.hearth, custom)
+  }
+})
+
+test('new accents enter gently and each room round-trips its default sound and personal mutes', () => {
+  assert.deepEqual(Object.keys(entryLevel), soundIds)
+  for (const id of soundIds) assert.ok(entryLevel[id] > 0 && entryLevel[id] <= 0.25, id)
+  for (const scene of ['library', 'cafe', 'train']) {
+    const recipe = defaults(scene)
+    recipe.layers[0].muted = true
+    recipe.layers[1].level = 0.07
+    const saved = parseSettings(JSON.stringify({ scene, mixes: { [scene]: recipe } }))
+    assert.deepEqual(saved.mixes[scene], recipe)
+    assert.equal(levels(saved.mixes[scene].layers)[recipe.layers[0].id], 0)
+    assert.equal(levels(saved.mixes[scene].layers)[recipe.layers[1].id], 0.07)
+    assert.equal(defaults(scene).layers[0].muted, false)
+  }
+})
+
+test('each painting has an aligned, rate-limited contact in both orientations', () => {
+  for (const [id, kind] of [
+    ['library', 'page'],
+    ['cafe', 'cup'],
+    ['train', 'bridge'],
+  ]) {
+    for (const tall of [false, true])
+      for (const style of styleIds) {
+        const [x, y, w, h] = roomAnchor(id, tall, style)
+        assert.ok(x >= 0 && x + w <= 1 && y >= 0 && y + h <= 1)
+        const point = id === 'train' ? [x + w / 2, y + h / 2] : [x, y]
+        const m = new Motion(sceneById(id), tall, 90210)
+        const cues = []
+        m.onCue = ({ kind }) => cues.push(kind)
+        m.interact(0.03, 0.18)
+        for (let i = 0; i < 60; i++) m.advance(0.1, 0.1)
+        m.power = 0
+        m.interact(...point)
+        m.power = 0.65
+        m.motion = 0.24
+        m.interact(...point)
+        assert.deepEqual(cues, [])
+        m.motion = 1
+        m.interact(...point)
+        m.advance(0.1, 0.1)
+        m.interact(...point)
+        m.advance(0.43, 0.43)
+        m.interact(...point)
+        assert.equal(m.pulse[3], 1)
+        assert.deepEqual(cues, [kind])
+        for (let i = 0; i < 60; i++) m.advance(0.1, 0.1)
+        m.interact(...point)
+        assert.deepEqual(cues, [kind, kind])
+      }
   }
 })
 

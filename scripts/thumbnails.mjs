@@ -8,6 +8,8 @@ import { sceneIds, styleIds } from '../src/catalog.ts'
 
 const requested = process.argv.slice(2)
 const selected = requested.length ? requested : styleIds
+const rooms = process.env.EMBERFALL_SCENES?.split(',') ?? sceneIds
+if (rooms.some((id) => !sceneIds.includes(id))) throw Error('Unknown scene')
 if (selected.some((style) => !styleIds.includes(style))) throw Error('Unknown thumbnail style')
 const staging = '.work/thumbnails'
 mkdirSync(staging, { recursive: true })
@@ -59,7 +61,7 @@ try {
       return canvas.toDataURL().split(',')[1]
     }
   })
-  for (const id of sceneIds) {
+  for (const id of rooms) {
     for (const style of selected) {
       const frame = await page.evaluate((args) => window.renderThumbnail(args), { id, style })
       const target = staging + '/' + id + '-' + style + '.webp'
@@ -78,7 +80,7 @@ try {
   await server.close()
 }
 mkdirSync('public/thumbs', { recursive: true })
-for (const id of sceneIds) {
+for (const id of rooms) {
   for (const style of selected) {
     const file = id + '-' + style + '.webp'
     copyFileSync(staging + '/' + file, 'public/thumbs/' + file)

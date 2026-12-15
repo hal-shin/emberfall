@@ -3,6 +3,8 @@ import type { Painter } from './gl.ts'
 import type { Motion } from './motion.ts'
 import { LEAF, MOTE, PETAL, SPARK } from './motion.ts'
 import { makeMask } from './masks.ts'
+import { roomAnchor, type Anchor } from './rooms.ts'
+import { paintRoom } from './software-rooms.ts'
 import { randomStream } from './weather.ts'
 import { softwareColor } from './software-color.ts'
 
@@ -157,6 +159,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
   const random = randomStream(839287)
   const points = Array.from({ length: 900 }, () => [random(), random(), random()])
   let art: HTMLImageElement | null = null
+  let anchor: Anchor | null = null
   let style: Style = 'natural'
   let mask: HTMLCanvasElement
   let fire: ReturnType<typeof emberBed> | undefined
@@ -165,6 +168,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
     switchTo(m, image, nextStyle) {
       style = nextStyle
       art = image
+      anchor = roomAnchor(m.scene.id, m.tall, style)
       const zones = makeMask(m.scene.id, m.tall, style)
       const context = zones.getContext('2d')!
       const rgba = context.getImageData(0, 0, zones.width, zones.height)
@@ -184,6 +188,7 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
       c.fillRect(0, 0, 1, 1)
       c.imageSmoothingEnabled = style !== 'pixel'
       if (art) c.drawImage(art, 0, 0, 1, 1)
+      if (anchor) paintRoom(c, m, style, anchor, points)
       if (fire) {
         glow(
           c,

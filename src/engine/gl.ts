@@ -1,6 +1,7 @@
 import { styleIds, type SceneId, type Style } from '../catalog.ts'
 import { randomStream } from './weather.ts'
 import { makeMask } from './masks.ts'
+import { roomAnchor, turnSeconds, type Anchor } from './rooms.ts'
 import type { Motion } from './motion.ts'
 
 import common from './shaders/common.glsl?raw'
@@ -14,6 +15,11 @@ import aurora from './shaders/aurora.glsl?raw'
 import snow from './shaders/winter.glsl?raw'
 import galaxy from './shaders/galaxy.glsl?raw'
 import jellies from './shaders/jellies.glsl?raw'
+import library from './shaders/library.glsl?raw'
+import cafe from './shaders/cafe.glsl?raw'
+import train from './shaders/train.glsl?raw'
+import pageVert from './shaders/page.vert?raw'
+import pageFrag from './shaders/page.frag?raw'
 import pointsVert from './shaders/points.vert?raw'
 import pointsFrag from './shaders/points.frag?raw'
 
@@ -21,6 +27,9 @@ const sources: Record<SceneId, string> = {
   alpine: fire,
   hearth: '#define HEARTH\n' + fire,
   tokyo: city,
+  library,
+  cafe,
+  train,
   coast,
   forest: '#define FOREST\n' + garden,
   aurora,
@@ -115,6 +124,8 @@ export type Painter = {
 export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(1))[0]): Painter {
   const programs = new Map<SceneId, ReturnType<typeof program>>()
   const points = program(gl, pointsVert, pointsFrag)
+  let page: ReturnType<typeof program> | undefined
+  let anchor: Anchor | null = null
   const noise = noiseTexture(gl, seed)
   // Bind attribute zero so desktop OpenGL drivers do not need to emulate it.
   const screenTriangle = gl.createBuffer()!
@@ -197,8 +208,11 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
         (generated && ['oil', 'wood', 'wash', 'paper', 'glass'].includes(style))
       if (!programs.has(id)) programs.set(id, program(gl, vertex, common + sources[id] + main))
       current = programs.get(id)!
+      anchor = roomAnchor(id, m.tall, style)
+      if (id === 'library') page ??= program(gl, pageVert, pageFrag)
       gl.useProgram(current.program)
       const u = current.use
+      if (anchor) gl.uniform4fv(u('uRoom'), anchor)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, art)
       if (image) {
@@ -232,9 +246,18 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       gl.uniform1i(u('uTall'), m.tall ? 1 : 0)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
       if (!m.particles.length) return finishFrame(m)
-      setCommon(points, m, frame)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      if (m.scene.id === 'library' && m.pulse[3] && m.pulse[2] < turnSeconds && page && anchor) {
+        setCommon(page, m, frame)
+        gl.uniform1f(page.use('uProgress'), m.pulse[2] / turnSeconds)
+        gl.uniform1i(page.use('uTall'), Number(m.tall))
+        gl.uniform1i(page.use('uNoise'), 1)
+        gl.uniform1f(page.use('uPower'), m.power)
+        gl.uniform4fv(page.use('uRoom'), anchor)
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 98)
+      }
+      setCommon(points, m, frame)
       gl.bindVertexArray(particles)
       gl.bindBuffer(gl.ARRAY_BUFFER, particleBuffer)
       let n = 0
@@ -264,6 +287,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       gl.deleteBuffer(particleBuffer)
       gl.deleteVertexArray(particles)
       gl.deleteProgram(points.program)
+      if (page) gl.deleteProgram(page.program)
       programs.forEach((p) => gl.deleteProgram(p.program))
     },
   }

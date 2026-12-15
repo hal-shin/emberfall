@@ -53,6 +53,19 @@ export function Gallery() {
   const [right, setRight] = useState(true)
   const behavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
 
+  function revealScene(motion: ScrollBehavior) {
+    const el = row.current!,
+      target = sel.current!
+    const x = target.offsetLeft - el.scrollLeft
+    const gutter = parseFloat(getComputedStyle(el).paddingLeft) + 6
+    if (x < gutter - 7 || x + target.offsetWidth > el.clientWidth - gutter + 7) {
+      el.scrollTo({
+        left: target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2,
+        behavior: motion,
+      })
+    }
+  }
+
   useEffect(() => {
     const el = row.current!
     function edges() {
@@ -67,7 +80,10 @@ export function Gallery() {
     }
     el.addEventListener('scroll', edges)
     el.addEventListener('wheel', wheel, { passive: false })
-    const observer = new ResizeObserver(edges)
+    const observer = new ResizeObserver(() => {
+      revealScene('instant')
+      edges()
+    })
     observer.observe(el)
     edges()
     return () => {
@@ -78,16 +94,7 @@ export function Gallery() {
   }, [])
 
   useEffect(() => {
-    const el = row.current!,
-      target = sel.current!
-    const x = target.offsetLeft - el.scrollLeft
-    const gutter = parseFloat(getComputedStyle(el).paddingLeft) + 6
-    if (x < gutter - 7 || x + target.offsetWidth > el.clientWidth - gutter + 7) {
-      el.scrollTo({
-        left: target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2,
-        behavior: behavior(),
-      })
-    }
+    revealScene(behavior())
   }, [scene])
 
   function start(e: PointerEvent<HTMLDivElement>) {

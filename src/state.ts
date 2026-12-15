@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { sceneById, sceneIds, soundIds, styleIds } from './catalog.ts'
+import { entryLevel, sceneById, sceneIds, soundIds, styleIds } from './catalog.ts'
 import type { Mix, SceneId, SoundId, Style } from './catalog.ts'
 import { pixelSizes, type PixelSize } from './engine/pixels.ts'
 
@@ -73,7 +73,7 @@ function validRecipe(value: unknown): Recipe | undefined {
     if (!isObject(item)) continue
     const id = item.id as SoundId
     if (soundIds.includes(id) && !layers.some((l) => l.id === id))
-      layers.push({ id, level: unit(item.level, 0.45), muted: item.muted === true })
+      layers.push({ id, level: unit(item.level, entryLevel[id]), muted: item.muted === true })
     if (layers.length === maxLayers) break
   }
   return {
@@ -84,6 +84,33 @@ function validRecipe(value: unknown): Recipe | undefined {
       pixelSize: value.pixelSize as PixelSize,
     }),
   }
+}
+
+// A visual edit used to save a copy of the factory sound levels. Upgrade only
+// an exact, unmuted copy from that release. Named mixes, shared layers, links
+// and every user-adjusted recipe keep their original values.
+const oldDefaults: Partial<Record<SceneId, Mix>> = {
+  alpine: { fire: 0.85, crickets: 0.22, wind: 0.27 },
+  tokyo: { rain: 0.62, city: 0.53, thunder: 0.21 },
+  hearth: { fire: 0.91, brown: 0.19 },
+  coast: { waves: 0.7, wind: 0.32 },
+  forest: { stream: 0.66, birds: 0.34, wind: 0.26 },
+  aurora: { wind: 0.39, drone: 0.62, pink: 0.04 },
+  sakura: { birds: 0.44, chimes: 0.26, stream: 0.59 },
+  snow: { wind: 0.49, fire: 0.65, pink: 0.05 },
+  jellies: { brown: 0.58, waves: 0.24, drone: 0.54 },
+  galaxy: { drone: 0.69, brown: 0.16, chimes: 0.15 },
+}
+function upgradeLayers(scene: SceneId, recipe: Recipe) {
+  const old = oldDefaults[scene]
+  if (!old) return recipe
+  const names = Object.keys(old)
+  if (
+    recipe.layers.length === names.length &&
+    recipe.layers.every(({ id, level, muted }, i) => !muted && id === names[i] && level === old[id])
+  )
+    return { ...recipe, layers: defaults(scene).layers }
+  return recipe
 }
 
 export function parseSettings(json: string | null): Settings {
@@ -98,7 +125,8 @@ export function parseSettings(json: string | null): Settings {
     if (isObject(raw.mixes)) {
       for (const key of sceneIds) {
         const recipe = validRecipe(raw.mixes[key])
-        if (recipe) result.mixes[key] = recipe
+        if (recipe)
+          result.mixes[key] = raw.mixVersion === undefined ? upgradeLayers(key, recipe) : recipe
       }
     }
     if (Array.isArray(raw.presets)) {
@@ -215,7 +243,7 @@ export function persistSettings() {
     try {
       localStorage.setItem(
         storageKey,
-        JSON.stringify(Object.fromEntries(keys.map((key) => [key, state[key]]))),
+        JSON.stringify({ mixVersion: 2, ...Object.fromEntries(keys.map((key) => [key, state[key]])) }),
       )
     } catch {
       notify('Storage is unavailable. Changes will last for this visit.')

@@ -1,4 +1,4 @@
-import { backdrop, sceneById, type Style } from '../catalog.ts'
+import { backdrop, hasPortrait, sceneById, type Style } from '../catalog.ts'
 import { sceneMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
 import { audio } from '../player.ts'
 import { makeSoftware } from './fallback.ts'
@@ -20,7 +20,8 @@ function crop(m: Motion, aspect: number): View {
   const w = Math.min(1, aspect / image),
     h = Math.min(1, image / aspect)
   const x = Math.min(1 - w, Math.max(0, m.scene.focus - w / 2))
-  const y = (1 - h) * (m.tall ? 0.34 : m.scene.id === 'alpine' ? 0.72 : 0.5)
+  const foreground = m.scene.id === 'alpine' || m.scene.id === 'library' || m.scene.id === 'cafe'
+  const y = (1 - h) * (m.tall ? 0.34 : foreground ? 0.72 : 0.5)
   return { x, y, w, h }
 }
 
@@ -126,6 +127,11 @@ export function mountScreen(stage: HTMLElement) {
       ? { ...size, w: (size.w * grid.cssWidth) / width, h: (size.h * grid.cssHeight) / height }
       : size
     canvas.style.imageRendering = grid ? 'pixelated' : 'auto'
+    const room = current.scene.id
+    const lift = current.tall ? 0 : room === 'library' ? 0.085 : room === 'cafe' ? 0.119 : 0
+    const dpr = window.devicePixelRatio
+    canvas.style.setProperty('--desk-offset', -Math.round(lift * height * dpr) / dpr + 'px')
+    canvas.classList.toggle('desk', lift > 0)
     canvas.style.width = grid ? grid.cssWidth + 'px' : ''
     canvas.style.height = grid ? grid.cssHeight + 'px' : ''
     dirty = true
@@ -136,6 +142,8 @@ export function mountScreen(stage: HTMLElement) {
     transition?.cancel()
     snapshot.width = canvas.width
     snapshot.height = canvas.height
+    snapshot.style.setProperty('--desk-offset', canvas.style.getPropertyValue('--desk-offset'))
+    snapshot.classList.toggle('desk', canvas.classList.contains('desk'))
     snapshot.style.imageRendering = canvas.style.imageRendering
     snapshot.style.width = canvas.style.width
     snapshot.style.height = canvas.style.height
@@ -152,7 +160,7 @@ export function mountScreen(stage: HTMLElement) {
 
   async function load() {
     const { scene, style: nextStyle } = get()
-    const tall = scene === 'alpine' && portrait
+    const tall = hasPortrait(scene) && portrait
     const key = [scene, nextStyle, tall].join('-')
     if (key === selection) return
     selection = key
@@ -279,9 +287,10 @@ export function mountScreen(stage: HTMLElement) {
     )
       return
     const bounds = stage.getBoundingClientRect()
+    const top = canvas.getBoundingClientRect().top
     current.interact(
       size.x + (size.w * (e.clientX - bounds.left)) / bounds.width,
-      size.y + (size.h * (e.clientY - bounds.top)) / bounds.height,
+      size.y + (size.h * (e.clientY - top)) / bounds.height,
     )
   }
 

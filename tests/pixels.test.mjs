@@ -77,12 +77,17 @@ test('pixel settings round-trip through saved and shared mixes, including legacy
     const mix = { ...old, recipe }
     assert.deepEqual(parseMixHash(mixHash(mix)), mix)
     const preset = { ...mix, id: 'night', name: 'Night' }
-    const saved = parseSettings(JSON.stringify({ presets: [preset], mixes: { tokyo: recipe } }))
+    const current = { mixVersion: 2, presets: [preset], mixes: { tokyo: recipe } }
+    const saved = parseSettings(JSON.stringify(current))
     assert.deepEqual(saved.presets, [preset])
     assert.deepEqual(saved.mixes.tokyo, recipe)
+    const legacy = parseSettings(JSON.stringify({ presets: [preset], mixes: { tokyo: recipe } }))
+    assert.deepEqual(legacy.presets, [preset])
+    assert.deepEqual(legacy.mixes.tokyo, { ...defaults('tokyo'), pixelSize })
   }
   assert.equal(parseMixHash('#tokyo/oil/65-100-2/rain60'), null)
   assert.equal(parseMixHash('#tokyo/pixel/65-100-4/rain60'), null)
   const invalid = { ...old.recipe, pixelSize: 'busy' }
-  assert.deepEqual(parseSettings(JSON.stringify({ mixes: { tokyo: invalid } })).mixes.tokyo, old.recipe)
+  const current = parseSettings(JSON.stringify({ mixVersion: 2, mixes: { tokyo: invalid } }))
+  assert.deepEqual(current.mixes.tokyo, old.recipe)
 })

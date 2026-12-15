@@ -100,6 +100,36 @@ export const scenes = [
     hint: 'Tap the logs to send sparks into the air.',
   },
   {
+    id: 'library',
+    name: 'Midnight Library',
+    alt: 'Moonlight through a vaulted window meets a green reading lamp and an open book between tall shelves.',
+    regime: 'calm',
+    mix: { room: 0.44, pages: 0.14, pencil: 0.12 },
+    focus: 0.5,
+    effect: 'Drifting dust',
+    hint: 'Tap the book to turn a page and stir the dust in the lamplight.',
+  },
+  {
+    id: 'cafe',
+    name: 'Corner Café',
+    alt: 'Steam rises from a cup of coffee at a Paris coffee shop. Rain beads on the window above the wet cobblestones.',
+    regime: 'rain',
+    mix: { window: 0.36, murmur: 0.23, cups: 0.08 },
+    focus: 0.53,
+    effect: 'Window rain',
+    hint: 'Tap the cup for a curl of steam, or touch the glass to send a raindrop down the window.',
+  },
+  {
+    id: 'train',
+    name: 'Sleeper Train',
+    alt: 'An amber-lit sleeper cabin looks out over a lake at dusk. Pine trees slide by under the high Alps.',
+    regime: 'swell',
+    mix: { carriage: 0.46, rails: 0.24 },
+    focus: 0.5,
+    effect: 'Passing scenery',
+    hint: 'Tap the window to cross a railway bridge.',
+  },
+  {
     id: 'coast',
     name: 'Amalfi Sunset',
     alt: 'A rippling sea reflects the last golden light below a hillside village in Italy.',
@@ -187,9 +217,11 @@ export const sceneById = (id: SceneId) => scenes.find((s) => s.id === id) ?? sce
 
 export const thumbnail = (scene: SceneId, style: Style) =>
   asset('/thumbs/' + scene + '-' + style + '.webp')
+export const hasPortrait = (scene: SceneId) =>
+  scene === 'alpine' || scene === 'library' || scene === 'cafe' || scene === 'train'
 export function backdrop(scene: SceneId, style: Style, tall = false) {
   if (scene === 'galaxy' || scene === 'jellies') return null
-  const variant = tall && scene === 'alpine' ? '-tall' : ''
+  const variant = tall && hasPortrait(scene) ? '-tall' : ''
   const illustrated = style !== 'natural' && style !== 'noir' && !(style === 'oil' && scene === 'aurora')
   return asset('/art/' + scene + variant + (illustrated ? '-' + style : '') + '.webp')
 }

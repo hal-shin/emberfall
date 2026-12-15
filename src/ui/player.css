@@ -115,6 +115,25 @@ img {
   opacity: 0;
   pointer-events: none;
 }
+/* Keep the open pages and the coffee clear of Play. The full painting
+   settles back into view with the controls hidden. Portraits have their
+   own desk composition and need no offset. */
+.stage canvas.desk {
+  transform: translateY(var(--desk-offset));
+  transition: transform 0.8s var(--ease);
+}
+.clear .stage canvas.desk {
+  transform: none;
+  transition: transform 1.05s ease;
+}
+.stage .outgoing.desk {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage canvas.desk {
+    transform: none;
+  }
+}
 .asleep .stage {
   visibility: hidden;
 }
