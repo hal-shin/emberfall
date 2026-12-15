@@ -36,18 +36,31 @@ function hash(value) {
 class Voice {
   constructor(rate, seed) {
     this.rate = rate
-    this.randomState = seed || 1
+    this.r0 = seed | 0
+    this.r1 = hash(seed + ':phase') | 0
+    this.r2 = hash(seed + ':space') | 0
+    this.r3 = hash(seed + ':color') | 1
     this.noiseLevel = Math.sqrt(rate / 44100)
     this.side = 0
   }
 
+  // xoshiro128++ keeps four words of state for each independent stream.
+  // A 32-bit noise stream can wrap within one long listening session.
   random() {
-    let state = this.randomState
-    state ^= state << 13
-    state ^= state >>> 17
-    state ^= state << 5
-    this.randomState = state
-    return (state >>> 0) * UINT_SCALE
+    let a = this.r0,
+      b = this.r1,
+      c = this.r2,
+      d = this.r3
+    const sum = (a + d) | 0
+    const value = (((sum << 7) | (sum >>> 25)) + a) >>> 0
+    const shift = b << 9
+    c ^= a
+    d ^= b
+    this.r1 = b ^ c
+    this.r0 = a ^ d
+    this.r2 = c ^ shift
+    this.r3 = (d << 11) | (d >>> 21)
+    return value * UINT_SCALE
   }
 
   noise() {
@@ -189,6 +202,11 @@ class Fire extends Voice {
     this.cluster = 0
   }
 
+  cue() {
+    this.cluster = 6 + Math.floor(this.random() * 5)
+    this.wait = this.seconds(0.004, 0.026)
+  }
+
   next(weather) {
     const noise = this.noise()
     const gust = 0.76 + 0.12 * Math.sin(this.breath) + 1.8 * this.flutter.next(noise)
@@ -198,7 +216,7 @@ class Fire extends Voice {
     const grain = 1 + 2.4 * this.grain.next(noise)
     const size = 0.84 + 0.32 * weather.intensity
     if (--this.wait <= 0) {
-      const snap = this.random() < 0.15
+      const snap = this.random() < (this.cluster > 5 ? 0.48 : 0.15)
       const event = this.event
       event.frequency = snap ? this.between(480, 1460) : this.between(850, 2950)
       event.length = snap ? this.between(0.016, 0.041) : this.between(0.0025, 0.01)
@@ -271,6 +289,11 @@ class Thunder extends Voice {
     this.mass = 1
     this.echoDelay = 1.3
     this.aftershock = 0.4
+  }
+
+  cue() {
+    // Give the light a head start and let the previous roll decay.
+    this.wait = Math.max(this.seconds(1.45, 3.45), this.time < 0 ? 0 : this.rate * (5 - this.time))
   }
 
   next(weather) {
@@ -441,6 +464,18 @@ class City extends Voice {
     this.breath = 0
     this.wait = this.seconds(0.3, 1.1)
     this.cars = Array.from({ length: 3 }, () => ({ position: 1 }))
+    this.train = 1
+    this.axle = new Band(675, 1.6, rate)
+    this.rail = new Band(82, 1.2, rate)
+  }
+
+  cue({ duration, direction }) {
+    if (this.train < 1 || !Number.isFinite(duration)) return
+    this.train = 0
+    this.trainStep = 1 / (Math.max(1, Math.min(duration, 60)) * this.rate)
+    this.trainDirection = direction === -1 ? -1 : 1
+    this.wheel = 0
+    this.whine = this.pitch(this.between(315, 427))
   }
 
   next(weather) {
@@ -485,6 +520,24 @@ class City extends Voice {
       car.position += car.step
       car.phase = wrap(car.phase + car.pitch * (1 + doppler))
       car.rattlePhase = wrap(car.rattlePhase + car.rattle)
+    }
+    if (this.train < 1) {
+      // Six carriages cross the viaduct. Follow the two sets of wheels
+      // under each car as they reach the joint in the middle of the bridge.
+      const pos = this.train
+      const atJoint = (1.37 * pos + 0.205 - 0.5) * 7.82
+      const near = Math.sin(Math.PI * pos) ** 2
+      const gap = Math.abs(atJoint - Math.round(atJoint))
+      const click = atJoint > 0 && atJoint < 6 ? Math.exp(-43 * Math.abs(gap - 0.14)) : 0
+      const rail = this.rail.next(noise)
+      const metal = this.axle.next(noise)
+      const wheels = (1.55 + click * 1.9) * rail + (0.27 + click) * metal
+      const brake = Math.sin(this.wheel) * (0.013 + 0.012 * weather.intensity)
+      const train = near * (wheels + brake + 0.36 * tires)
+      traffic += train
+      passingSide += train * this.trainDirection * (pos * 2 - 1) * 0.86
+      this.wheel = wrap(this.wheel + this.whine * (1.03 - 0.06 * pos))
+      this.train += this.trainStep
     }
     this.breath = wrap(this.breath + (TAU * 60) / this.rate)
     const hum =
@@ -799,9 +852,15 @@ class NoiseLayer extends Voice {
     this.width = new NoiseColor(rate, name)
   }
 
-  next() {
-    this.side = 0.65 * this.width.next(this.noise())
-    return this.middle.next(this.noise())
+  next(weather) {
+    // Rotate two independent sources with the model's breeze. The channels
+    // change continuously without turning a steady noise bed into a swell.
+    const a = this.middle.next(this.noise())
+    const b = this.width.next(this.noise())
+    const sin = (weather.wind - 0.5) * 0.42 + (weather.detail - 0.5) * 0.12
+    const cos = Math.sqrt(1 - sin * sin)
+    this.side = 0.65 * (b * cos + a * sin)
+    return a * cos - b * sin
   }
 }
 
@@ -862,6 +921,20 @@ export class AmbienceEngine {
       slot.target = target
       slot.frame = 0
     }
+  }
+
+  cue(event) {
+    const name =
+      event?.kind === 'stoke'
+        ? 'fire'
+        : event?.kind === 'train'
+          ? 'city'
+          : event?.kind === 'lightning'
+            ? 'thunder'
+            : undefined
+    if (!name) return
+    const slot = this.slots[LAYERS.indexOf(name)]
+    if (slot.target > 0) slot.voice.cue(event)
   }
 
   setWeather(weather) {
@@ -926,6 +999,7 @@ if (typeof AudioWorkletProcessor === 'function' && typeof registerProcessor === 
       this.engine = new AmbienceEngine(sampleRate, options?.processorOptions?.seed)
       this.port.onmessage = ({ data }) => {
         if (data?.type === 'mix') this.engine.setMix(data.levels)
+        if (data?.type === 'cue') this.engine.cue(data.event)
         if (data?.type === 'weather') this.engine.setWeather(data.weather)
       }
     }

@@ -14,7 +14,7 @@ vec3 renderWorld(vec2 uv) {
   if(zones.g>.01){
     float k=sat((pos.y-.405)*5.1);
     float h=sqrt(k+.05);
-    float flow=t*(1.28+.52*uPower);
+    float flow=uFlow;
     vec2 stream=vec2(pos.x*286.,h*4.5);
     float a=noise3(vec3(stream-vec2(0.,flow*4.2),.56*flow));
     float b=noise3(vec3(stream*vec2(2.63,1.6)-vec2(0.,flow*6.1),.63*flow));
@@ -47,10 +47,13 @@ vec3 renderWorld(vec2 uv) {
   if(zones.r>.12){
     vec2 cell = pos*vec2(11.,13.);
     vec4 r=rand4(floor(cell));
-    float phase = fract(t*.214 + r.z);
-    float rad=length((fract(cell)-.5)*vec2(1.,3.8));
-    float wave=exp(-abs(rad-.44*phase)*84.);
-    float ring = wave*sq(1.-phase)*smoothstep(.0,.15,phase)*step(.69,r.w);
+    // Each impact has its own lifetime and fresh position in the pond.
+    float age = t*(.118+.173*r.y) + r.z;
+    vec4 drop=rand4(floor(cell)+vec2(31.,71.)*floor(age));
+    float phase=fract(age);
+    float rad=length((fract(cell)-.5-(drop.xy-.5)*vec2(.32,.62))*vec2(1.,3.8));
+    float wave=exp(-abs(rad-(.25+.12*drop.z)*phase)*84.);
+    float ring = wave*sq(1.-phase)*smoothstep(.0,.15,phase)*step(.69,drop.w);
     color+=vec3(.81,.87,.84)*ring*.78*zones.r;
   }
   color+=vec3(1.,.46,.11)*gauss((uv-vec2(.888,.619))*vec2(23.,14.))*(.14+.18*uFlicker);

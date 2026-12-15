@@ -159,6 +159,9 @@ export function makeWebGL(gl: GL): Painter {
       const w = m.weather
       gl.uniform4f(u('uWeather'), w.wind, w.intensity, w.movement, w.detail)
       gl.uniform4fv(u('uEvent'), m.events)
+      gl.uniform4fv(u('uPulse'), m.pulse)
+      gl.uniform4fv(u('uStreak'), m.streak)
+      gl.uniform1f(u('uFlow'), m.flow)
       gl.uniform1f(u('uTime'), m.time)
       gl.uniform1f(u('uDrift'), m.drift)
       gl.uniform1f(u('uPower'), m.power)

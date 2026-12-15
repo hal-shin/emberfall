@@ -28,12 +28,18 @@ vec3 commuter(vec2 p,vec3 bg,float mask) {
 }
 float streak(vec2 p,float density,float speed,float slant,float phase){
   vec2 cell=vec2((p.x-slant*p.y)*density,(p.y-speed*uTime)*12.7);
-  vec4 n=rand4(floor(cell)+phase);
+  // Hash the row into a second coordinate before sampling noise. This
+  // prevents the 256-row texture from replaying a strip of falling rain.
+  int band=int(floor(cell.y/256.));
+  uint h=uint(band)*747796405u+2891336453u;
+  h=((h>>((h>>28u)+4u))^h)*277803737u;
+  vec2 seed=vec2(h&255u,(h>>12u)&255u);
+  vec4 n=rand4(floor(cell)+phase+seed);
   vec2 d=fract(cell)-.5;
   d.x+=n.y*.71-.355;
   d.y+=n.x*.57-.285;
   float a=range(-.12,.12,.079,d.y)*max(0.,1.-abs(d.x)*10.);
-  return a*step(n.z,uPower*.89)*(.12+.88*n.w);
+  return a*(1.-step(uPower*.89,n.z))*(.12+.88*n.w);
 }
 vec3 renderWorld(vec2 uv){
   vec2 p=uStyle==1 ? brush(uv,.68) : uv;

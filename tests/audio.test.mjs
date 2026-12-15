@@ -172,7 +172,7 @@ test('repeated targets, clamping and malformed values do not reset active fades'
   assert(Math.abs(retargeted[0] - continued[0]) < 0.0001)
 })
 
-test('weather updates affect only modelled sound and enter without an abrupt step', () => {
+test('weather changes enter gently and keep noise energy stable', () => {
   const a = engineWith({ wind: 1, waves: 0.6, fire: 0.7 })
   const b = engineWith({ wind: 1, waves: 0.6, fire: 0.7 })
   assert.deepEqual(render(a, RATE), render(b, RATE))
@@ -182,11 +182,17 @@ test('weather updates affect only modelled sound and enter without an abrupt ste
   const calm = render(b, RATE * 5)
   assert(Math.abs(active[0][0] - calm[0][0]) < 0.0001)
   assert(Math.abs(rms(active[0]) - rms(calm[0])) > 0.004)
-  const noise = engineWith({ brown: 1 })
-  const noiseRef = engineWith({ brown: 1 })
-  noise.setWeather({ wind: 1, movement: 1, intensity: 1, detail: 1 })
-  noise.setWeather(null)
-  assert.deepEqual(render(noise, RATE), render(noiseRef, RATE))
+  for (const id of ['white', 'pink', 'brown']) {
+    const noise = engineWith({ [id]: 1 })
+    const noiseRef = engineWith({ [id]: 1 })
+    noise.setWeather({ wind: 1, movement: 1, intensity: 1, detail: 1 })
+    noise.setWeather(null)
+    const changed = render(noise, RATE * 6)
+    const steady = render(noiseRef, RATE * 6)
+    assert.notDeepEqual(changed, steady)
+    assert(Math.abs(stats(changed).rms / stats(steady).rms - 1) < 0.012)
+    assert(Math.abs(stats(changed).correlation - stats(steady).correlation) < 0.035)
+  }
 })
 
 test('every solo layer is balanced, stereo, finite, and free of sustained DC or hard clipping', () => {
@@ -359,5 +365,26 @@ test('worklet registers a seeded stereo renderer and handles both message types'
     delete globalThis.AudioWorkletProcessor
     delete globalThis.sampleRate
     delete globalThis.registerProcessor
+  }
+})
+
+test('scene events affect their own voices, respect mute, and stay within headroom', () => {
+  for (const [id, event] of [
+    ['fire', { kind: 'stoke' }],
+    ['city', { kind: 'train', duration: 6, direction: -1 }],
+    ['thunder', { kind: 'lightning' }],
+  ]) {
+    const heard = engineWith({ [id]: 0.83 })
+    const control = engineWith({ [id]: 0.83 })
+    const muted = engineWith({ [id]: 0 })
+    heard.cue(event)
+    muted.cue(event)
+    const sample = render(heard, RATE * 9)
+    assert.notDeepEqual(sample, render(control, RATE * 9), id)
+    assert(stats(sample).peak < 0.94, id)
+    assert.equal(stats(render(muted, RATE)).rms, 0)
+    const unrelated = engineWith({ pink: 0.62 })
+    unrelated.cue(event)
+    assert.deepEqual(render(unrelated, RATE), render(engineWith({ pink: 0.62 }), RATE))
   }
 })

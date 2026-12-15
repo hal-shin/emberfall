@@ -33,6 +33,7 @@ export const scenes = [
     mix: { fire: 0.85, crickets: 0.22, wind: 0.27 },
     focus: 0.5,
     effect: 'Flame height',
+    hint: 'Tap the logs to send sparks into the air.',
   },
   {
     id: 'tokyo',
@@ -42,6 +43,7 @@ export const scenes = [
     mix: { rain: 0.76, city: 0.59, thunder: 0.26 },
     focus: 0.588,
     effect: 'Rainfall',
+    hint: 'Tap the city to call a passing train.',
   },
   {
     id: 'hearth',
@@ -51,6 +53,7 @@ export const scenes = [
     mix: { fire: 0.91, brown: 0.19 },
     focus: 0.5,
     effect: 'Flame height',
+    hint: 'Tap the logs to send sparks into the air.',
   },
   {
     id: 'coast',
@@ -60,6 +63,7 @@ export const scenes = [
     mix: { waves: 0.9, wind: 0.26 },
     focus: 0.59,
     effect: 'Sea breeze',
+    hint: 'Touch the sea to send ripples across the water.',
   },
   {
     id: 'forest',
@@ -69,6 +73,7 @@ export const scenes = [
     mix: { stream: 0.76, birds: 0.48, wind: 0.23 },
     focus: 0.55,
     effect: 'Water flow',
+    hint: 'Tap the canopy to shake loose a few leaves.',
   },
   {
     id: 'aurora',
@@ -78,6 +83,7 @@ export const scenes = [
     mix: { wind: 0.57, drone: 0.52, pink: 0.21 },
     focus: 0.42,
     effect: 'Sky glow',
+    hint: 'Tap the sky to send a shooting star across the fjord.',
   },
   {
     id: 'sakura',
@@ -87,6 +93,7 @@ export const scenes = [
     mix: { birds: 0.52, chimes: 0.34, stream: 0.36 },
     focus: 0.5,
     effect: 'Falling petals',
+    hint: 'Tap a branch to release petals, or touch the pond to make ripples.',
   },
   {
     id: 'snow',
@@ -96,6 +103,7 @@ export const scenes = [
     mix: { wind: 0.39, fire: 0.3, pink: 0.35 },
     focus: 0.55,
     effect: 'Snowfall',
+    hint: 'Touch the snow to stir up a little flurry.',
   },
   {
     id: 'jellies',
@@ -105,6 +113,7 @@ export const scenes = [
     mix: { brown: 0.48, waves: 0.24, drone: 0.6 },
     focus: 0.5,
     effect: 'Bioluminescence',
+    hint: 'Touch the water to wake the glowing plankton.',
   },
   {
     id: 'galaxy',
@@ -114,6 +123,7 @@ export const scenes = [
     mix: { drone: 0.62, white: 0.19, chimes: 0.26 },
     focus: 0.5,
     effect: 'Nebula glow',
+    hint: 'Tap anywhere to send a shooting star across the sky.',
   },
 ] as const satisfies readonly {
   id: string
@@ -123,6 +133,7 @@ export const scenes = [
   mix: Mix
   focus: number
   effect: string
+  hint: string
 }[]
 
 export type Scene = (typeof scenes)[number]

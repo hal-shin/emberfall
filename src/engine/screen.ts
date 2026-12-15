@@ -149,6 +149,9 @@ export function mountScreen(stage: HTMLElement) {
         useSoftware(error)
         painter.switchTo(motion, image)
       }
+      motion.onCue = (event) => {
+        if (get().mode === 'playing') audio.cue(event)
+      }
       current = motion
       style = nextStyle
       currentArt = image
@@ -185,7 +188,7 @@ export function mountScreen(stage: HTMLElement) {
     const fps = style === 'pixel' ? 12 : reduced.matches ? 18 : software ? 25 : mobile ? 30 : 60
     const elapsed = lastDraw ? Math.max(0, now - lastDraw) : 0
     if (!force && !dirty && elapsed < 1000 / fps - 0.95) return
-    if (!force && !dirty && !playing && !state.timer) return
+    if (!force && !dirty && !playing) return
     if (playing && !dirty && elapsed < 500 && !software && style !== 'pixel') {
       if (elapsed > Math.max(51, 1380 / fps)) {
         slowFrames++
@@ -224,8 +227,27 @@ export function mountScreen(stage: HTMLElement) {
     raf = 0
     if (disposed) return
     draw(now)
-    const { mode, timer } = get()
-    if (mode === 'playing' || mode === 'preview' || timer) requestFrame()
+    const { mode } = get()
+    if (mode === 'playing' || mode === 'preview') requestFrame()
+  }
+
+  function touch(e: PointerEvent) {
+    const state = get()
+    if (
+      !current ||
+      (state.mode !== 'playing' && state.mode !== 'preview') ||
+      state.hidden ||
+      state.panel ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      reduced.matches
+    )
+      return
+    const bounds = stage.getBoundingClientRect()
+    current.interact(
+      size.x + (size.w * (e.clientX - bounds.left)) / bounds.width,
+      size.y + (size.h * (e.clientY - bounds.top)) / bounds.height,
+    )
   }
 
   function layout() {
@@ -259,11 +281,22 @@ export function mountScreen(stage: HTMLElement) {
     }
   }
   const background = setInterval(() => {
-    if (!document.hidden || get().mode !== 'playing' || !current) return
+    const state = get()
+    if (
+      state.mode === 'paused' &&
+      state.timer &&
+      !document.hidden &&
+      state.timer.end - Date.now() <= 600_000
+    ) {
+      dirty = true
+      requestFrame()
+    }
+    if (!document.hidden || state.mode !== 'playing' || !current) return
     // A background tab only needs a slow control signal, no visual rendering.
     current.advance(0, 0.9)
     audio.weather(current.weather)
   }, 900)
+  stage.addEventListener('pointerdown', touch)
   document.addEventListener('visibilitychange', visibility)
   return () => {
     disposed = true
@@ -272,6 +305,7 @@ export function mountScreen(stage: HTMLElement) {
     clearInterval(background)
     cancelAnimationFrame(raf)
     transition?.cancel()
+    stage.removeEventListener('pointerdown', touch)
     document.removeEventListener('visibilitychange', visibility)
     painter.dispose()
     stage.replaceChildren()

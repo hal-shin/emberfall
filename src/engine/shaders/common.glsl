@@ -9,7 +9,9 @@ uniform sampler2D uMask;
 uniform vec4 uFrame;    // Crop of the world in normalized top-left coordinates
 uniform vec4 uWeather;  // wind, intensity, movement, fine detail
 uniform vec4 uEvent;    // train, direction, meteor, lightning
-uniform float uTime, uDrift, uPower, uSeed, uFlicker, uBrightness, uMotion;
+uniform vec4 uStreak;   // new sky position, slope and direction per meteor
+uniform vec4 uPulse;    // last point of contact, age, fire intensity
+uniform float uTime, uDrift, uFlow, uPower, uSeed, uFlicker, uBrightness, uMotion;
 uniform int uStyle;
 uniform bool uTall;
 uniform vec2 uSize;
@@ -36,7 +38,9 @@ float value(vec2 p) {
 float noise3(vec3 p) {
   vec3 i=floor(p), f=fract(p);
   f=f*f*(3.-2.*f);
-  vec2 uv=i.xy+vec2(49.,139.)*i.z+f.xy+uSeed;
+  // Reduce the slice index before multiplying. After several hours,
+  // large float coordinates would otherwise lose sub-texel detail.
+  vec2 uv=mod(i.xy+vec2(49.,139.)*mod(i.z,256.),256.)+f.xy+uSeed;
   vec2 n=rand4(uv).rg;
   return mix(n.r,n.g,f.z);
 }
@@ -78,18 +82,30 @@ vec3 water(vec2 uv, vec3 color, float amount, float size, float time) {
   float w=waves(uv,time);
   float h=waves(uv*.56+vec2(4.,9.),time*.67);
   vec2 offset=vec2(h*.006,(w+.44*h)*.019)*amp;
+  float ripple=0.;
+  if (uPulse.z<3.2 && uPulse.w<.5) {
+    float t=uPulse.z;
+    vec2 pos=(uv-uPulse.xy)*vec2(uTall?.563:1.778,3.2);
+    float r=length(pos);
+    float d=r-(.14*t-.012*t*t);
+    float intensity = exp(-sq(d/(.024+.017*t)))*smoothstep(0.,.13,t)*sq(1.-t/3.2);
+    ripple=sin(254.*d)*intensity;
+    offset+=ripple*pos*vec2(.0021,.010)/max(.021,r);
+  }
   vec3 current=pic(uv+offset);
+  current+=vec3(.36,.42,.45)*ripple;
   current*=1.+amp*(w*.32+.09*h);
   current+=vec3(.33,.5,.59)*smoothstep(.28,.49,w)*.37*amp;
   return mix(color,current,amount);
 }
 float meteor(vec2 p) {
   if (uEvent.z<0.) return 0.;
-  vec2 head=vec2(.28+.4*fract(uSeed*.917),.014+.12*fract(uSeed*88.9));
-  vec2 d=(p-head)*vec2(1.78,1.);
-  vec2 q=rot(d,.43)+vec2(.35*uEvent.z,0.);
+  vec2 d=(p-uStreak.xy)*vec2((uTall?.563:1.78)*uStreak.w,1.);
+  vec2 q=rot(d,uStreak.z)+vec2(.35*uEvent.z,0.);
   float s=smoothstep(0.,.13,uEvent.z)*(1.-smoothstep(.3,1.,uEvent.z));
-  return s*(1.-smoothstep(.0,.0014,abs(q.y)))*range(.0,.12,.001,q.x)*exp(-q.x*28.);
+  float width=max(.0014,uFrame.y/uSize.y*1.25);
+  float shaft=(1.-smoothstep(.0,width,abs(q.y)))*range(.0,.12,.001,q.x)*exp(-q.x*28.);
+  return s*(shaft+gauss(q*165.)*.33);
 }
 // Chunky tangential daubs in the painted light, weather and reflections.
 vec2 brush(vec2 p, float size) {

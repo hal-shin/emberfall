@@ -166,6 +166,7 @@ function TimerPanel() {
 }
 
 function Help() {
+  const scene = usePlayer((s) => s.scene)
   return (
     <>
       <p className="help-copy">
@@ -174,7 +175,12 @@ function Help() {
       </p>
       <div className="setting">
         <SunMedium />
-        <p>Controls fade during playback. Move your pointer or tap the scene to bring them back.</p>
+        <div>
+          <p>Controls fade during playback. Move your pointer or tap the scene to bring them back.</p>
+          {!matchMedia('(prefers-reduced-motion: reduce)').matches && (
+            <p className="scene-tip">{sceneById(scene).hint}</p>
+          )}
+        </div>
       </div>
       <div className="rule" />
       <h3>Keyboard shortcuts</h3>

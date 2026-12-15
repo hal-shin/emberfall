@@ -47,7 +47,8 @@ vec3 renderWorld(vec2 uv){
   vec2 base = uTall?vec2(.5,.496):vec2(.501,.762);
   vec2 extent = uTall?vec2(.149,.185):vec2(.119,.456);
 #endif
-  float strength = uPower/.65;
+  float stoke=uPulse.w*smoothstep(.0,.17,uPulse.z)*exp(-1.48*uPulse.z);
+  float strength = uPower/.65*(1.+.49*stoke);
   float t=uTime*.88;
   float bright = (.75+.26*uWeather.y+.23*uFlicker)*sqrt(strength);
   float height = max(.05, .23+.64*strength+.21*(uWeather.y-.05));

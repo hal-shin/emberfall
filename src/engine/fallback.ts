@@ -23,7 +23,9 @@ function emberBed() {
     const hearth = m.scene.id === 'hearth'
     const base = m.tall ? 0.493 : hearth ? 0.78 : 0.759
     const size = m.tall ? 0.36 : hearth ? 0.61 : 0.292
-    const height = (m.tall ? 0.185 : hearth ? 0.647 : 0.46) * (0.27 + 1.13 * m.power)
+    const stoke = m.pulse[3] * Math.min(1, m.pulse[2] * 6) * Math.exp(-1.48 * m.pulse[2])
+    const height =
+      (m.tall ? 0.185 : hearth ? 0.647 : 0.46) * (0.27 + 1.13 * m.power * (1 + 0.49 * stoke))
     if (m.power === 0) return
     const r = m.random
     const steps = !warmed ? 144 : Math.min(8, Math.max(0, Math.round(m.time * 40) - last))
@@ -211,6 +213,35 @@ export function makeSoftware(canvas: HTMLCanvasElement): Painter {
         c.globalCompositeOperation = 'source-over'
       }
       const aspect = m.tall ? 0.562 : 1.777
+      if (m.events[2] >= 0 && ['alpine', 'galaxy', 'aurora'].includes(id)) {
+        const age = m.events[2]
+        const dx = (-Math.cos(m.streak[2]) * m.streak[3]) / aspect
+        const dy = Math.sin(m.streak[2])
+        const x = m.streak[0] + dx * 0.35 * age,
+          y = m.streak[1] + dy * 0.35 * age
+        c.strokeStyle = '#d9edf9'
+        c.lineWidth = 0.0012
+        c.globalAlpha = Math.sin(age * Math.PI) * 0.83
+        c.beginPath()
+        c.moveTo(x, y)
+        c.lineTo(x - dx * 0.055, y - dy * 0.055)
+        c.stroke()
+        c.globalAlpha = 1
+      }
+      const [touchX, touchY, age, heat] = m.pulse
+      if (age < 3.2 && heat === 0 && ['coast', 'alpine', 'sakura', 'forest', 'aurora'].includes(id)) {
+        const r = 0.14 * age - 0.012 * age * age
+        const surf = id === 'coast' ? 0.46 : id === 'alpine' ? (m.tall ? 0.33 : 0.48) : 0.6
+        if (touchY > surf) {
+          c.strokeStyle = '#ccf0ff'
+          c.lineWidth = 0.0016
+          c.globalAlpha = 0.5 * (1 - age / 3.2) ** 2
+          c.beginPath()
+          c.ellipse(touchX, touchY, r / aspect, r / 3.2, 0, 0, TAU)
+          c.stroke()
+          c.globalAlpha = 1
+        }
+      }
       for (const p of m.particles) {
         if (p.opacity <= 0) continue
         c.fillStyle =

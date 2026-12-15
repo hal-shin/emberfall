@@ -74,3 +74,64 @@ test('motion keeps fixed particle pools with finite coordinates through scene ev
     assert.ok(m.events.every(Number.isFinite))
   }
 })
+
+test('contacts trigger localized movement, honor reduced motion and stop on zero strength', () => {
+  const motion = (id, tall = false) =>
+    new Motion(
+      scenes.find((s) => s.id === id),
+      tall,
+      1814,
+    )
+  const cues = []
+  for (const [id, tall] of [
+    ['hearth', false],
+    ['alpine', false],
+    ['alpine', true],
+  ]) {
+    const fire = motion(id, tall)
+    fire.onCue = (event) => cues.push(event)
+    fire.advance(0.01, 0.01)
+    fire.interact(0.52, tall ? 0.41 : 0.585)
+    fire.interact(0.52, tall ? 0.41 : 0.585)
+    assert.equal(fire.pulse[3], 1)
+    fire.advance(0.4, 0.4)
+    assert.ok(fire.particles.slice(0, 20).filter((p) => p.opacity > 0.17).length >= 12)
+    fire.power = 0
+    fire.interact(0.52, tall ? 0.41 : 0.585)
+    fire.advance(0.4, 0.4)
+    assert.ok(fire.particles.filter((p) => p.kind === 1).every((p) => p.opacity === 0))
+  }
+  assert.deepEqual(cues, Array(3).fill({ kind: 'stoke' }))
+  const city = motion('tokyo')
+  city.onCue = (event) => cues.push(event)
+  city.interact(0.27, 0.44)
+  city.advance(0.05, 0.05)
+  assert.equal(cues.at(-1).kind, 'train')
+  assert.equal(cues.at(-1).direction, 1)
+  const before = city.events[0]
+  city.advance(0.5, 0.5)
+  city.interact(0.83, 0.5)
+  city.advance(0.5, 0.5)
+  assert.ok(city.events[0] > before && cues.length === 4)
+  for (let i = 0; i < 640; i++) city.advance(0.1, 0.1)
+  assert.ok(cues.some((e) => e.kind === 'lightning'))
+  const galaxy = motion('galaxy')
+  galaxy.interact(0.3, 0.27)
+  galaxy.advance(0.1, 0.1)
+  assert.ok(Math.abs(galaxy.streak[0] - 0.3) < 1e-6)
+  assert.ok(galaxy.events[2] > 0 && galaxy.events[2] < 1)
+  for (const scene of scenes) {
+    const m = motion(scene.id)
+    m.motion = 0.24
+    m.interact(0.48, 0.44)
+    assert.equal(m.pulse[2], 10)
+    m.motion = 1
+    const n = m.particles.length
+    for (let i = 0; i < 60; i++) {
+      m.interact(0.47, 0.28)
+      m.advance(0.37, 0.37)
+      assert.equal(m.particles.length, n)
+      assert.ok(m.streak.every(Number.isFinite))
+    }
+  }
+})

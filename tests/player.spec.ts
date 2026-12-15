@@ -430,3 +430,59 @@ if (process.env.EMBERFALL_STEADY) {
     await expect(stage(page)).toBeHidden()
   })
 }
+
+test('the stage sends synchronized sound only for intentional taps', async ({ page }) => {
+  const cues: string[] = []
+  await page.exposeFunction('observeCue', (kind: string) => cues.push(kind))
+  await page.addInitScript(() => {
+    const send = MessagePort.prototype.postMessage
+    MessagePort.prototype.postMessage = function (
+      this: MessagePort,
+      message: unknown,
+      ...args: unknown[]
+    ) {
+      const m = message as { type?: string; event?: { kind?: string } }
+      if (m?.type === 'cue')
+        void (window as unknown as { observeCue: (kind?: string) => void }).observeCue(m.event?.kind)
+      return Reflect.apply(send, this, [message, ...args])
+    } as typeof send
+  })
+  await open(page)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  test.skip(
+    await page.evaluate(() => window.sourceType !== 'AudioWorkletNode'),
+    'Message ports require an audio worklet',
+  )
+  await page.mouse.click(500, 322)
+  await expect.poll(() => cues).toEqual(['stoke'])
+  await page.keyboard.press('h')
+  await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+  await page.mouse.click(500, 322)
+  await expect(button(page, 'Pause')).toBeVisible()
+  await button(page, 'Sound mixer').click()
+  await page.mouse.click(500, 322)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button(page, 'Tokyo Rain').click()
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await page.mouse.click(455, 313)
+  await expect.poll(() => cues).toEqual(['stoke', 'train'])
+})
+
+test('scene rotation waits for a panel to close and sleep takes precedence', async ({ page }) => {
+  await open(page)
+  await button(page, 'Play with sound').click()
+  await audible(page)
+  await button(page, 'Visual style').click()
+  await page.getByLabel('Change scene').selectOption('5')
+  await page.evaluate(() => (window.offset += 302000))
+  await page.waitForTimeout(550)
+  await expect(stage(page)).toHaveAttribute('data-scene', 'alpine')
+  await closePanel(page)
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+  await button(page, 'Sleep timer').click()
+  await button(page, '15 min').click()
+  await page.evaluate(() => (window.offset += 910000))
+  await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect(stage(page)).toHaveAttribute('data-scene', 'tokyo')
+})

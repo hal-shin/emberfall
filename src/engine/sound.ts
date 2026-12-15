@@ -1,10 +1,12 @@
 import { asset } from '../assets.ts'
 import { levels, type Layer, type Timer, sleepProgress } from '../state.ts'
+import type { Cue } from './motion.ts'
 import type { Weather } from './weather.ts'
 
 type VoiceBank = {
   setMix(next: ReturnType<typeof levels>): void
   setWeather(controls: Weather): void
+  cue(event: Cue): void
   process(left: Float32Array, right: Float32Array): void
 }
 
@@ -85,6 +87,11 @@ export class Sound {
     const values = levels(layers)
     if (this.voices) this.voices.setMix(values)
     else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'mix', levels: values })
+  }
+
+  cue(event: Cue) {
+    if (this.voices) this.voices.cue(event)
+    else (this.source as AudioWorkletNode | undefined)?.port.postMessage({ type: 'cue', event })
   }
 
   weather(weather: Weather) {

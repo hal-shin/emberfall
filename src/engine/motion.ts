@@ -3,6 +3,9 @@ import { createWeather, randomStream, type Weather } from './weather.ts'
 
 const tau = 2 * Math.PI
 const seed32 = () => crypto.getRandomValues(new Uint32Array(1))[0]
+export type Cue =
+  { kind: 'train'; direction: number; duration: number } | { kind: 'lightning' | 'stoke' }
+
 export type Particle = {
   x: number
   y: number
@@ -16,6 +19,7 @@ export type Particle = {
   kind: number
   angle: number
   opacity: number
+  rank: number
 }
 export const SPARK = 1,
   SNOW = 2,
@@ -38,6 +42,11 @@ export class Motion {
   brightness = 1
   weather: Weather
   events = new Float32Array([-1, 1, -1, 0])
+  // World position, age, and stoke strength of the last tap.
+  pulse = new Float32Array([0, 0, 10, 0])
+  streak = new Float32Array([0.5, 0.12, 0.42, 1])
+  flow = 0
+  onCue?: (event: Cue) => void
   particles: Particle[] = []
   private forecast: (t: number) => Weather
   private trainAt = 0
@@ -56,18 +65,93 @@ export class Motion {
     this.weather = this.forecast(0)
     this.time = 2 + this.random() * 77
     this.drift = this.time
+    this.flow = this.time
     this.trainAt = this.time + 4 + this.random() * 6
     this.trainLength = 7 + this.random() * 6
     this.meteorAt = this.time + 12 + this.random() * 55
     this.lightningAt = this.time + 9 + this.random() * 45
     this.sparkAt = this.time
     this.populate()
+    this.nextStreak()
+  }
+
+  private nextStreak(x?: number, y?: number) {
+    const r = this.random
+    const across = x ?? 0.24 + 0.52 * r()
+    const high = y ?? 0.015 + (this.scene.id === 'galaxy' ? 0.61 : 0.1) * r()
+    this.streak.set([across, high, 0.27 + 0.39 * r(), across < 0.5 ? -1 : 1])
+  }
+
+  // Tap in artwork coordinates. Reuse particles already in the simulation
+  // so an evening of taps costs no more memory than a single one.
+  interact(x: number, y: number) {
+    if (this.motion < 0.5 || this.pulse[2] < 0.32) return
+    const r = this.random
+    const id = this.scene.id
+    const fire =
+      id === 'hearth' ||
+      (id === 'alpine' &&
+        Math.abs(x - 0.5) < 0.185 &&
+        y > (this.tall ? 0.28 : 0.32) &&
+        y < (this.tall ? 0.62 : 0.93))
+    const stoke = fire && this.power > 0.01
+    this.pulse.set([x, y, 0, stoke ? 1 : 0])
+    if (stoke) {
+      let count = Math.ceil((23 + 18 * r()) * Math.min(this.power * 2, 1))
+      for (const p of this.particles) {
+        if (p.kind !== SPARK) continue
+        this.spawn(p, SPARK)
+        p.x = 0.5 + (r() - 0.5) * (this.tall ? 0.16 : 0.095) + (x - 0.5) * 0.22
+        p.time = -r() * 0.17
+        p.vx *= 1.9
+        p.vy *= 1.47
+        p.life *= 1.13
+        if (--count <= 0) break
+      }
+      this.sparkAt = this.time + 1.3 + r() * 1.2
+      this.onCue?.({ kind: 'stoke' })
+    } else if (id === 'tokyo') {
+      // Let an ongoing crossing finish. Never restart a train in mid-air.
+      if (this.time < this.trainAt || this.time > this.trainAt + this.trainLength) {
+        this.trainAt = this.time + 0.01
+        this.trainLength = 6.3 + 3.5 * r()
+        this.events[1] = x < 0.5 ? 1 : -1
+      }
+    } else if (id === 'galaxy' || (id === 'aurora' && y < 0.56) || (id === 'alpine' && y < 0.19)) {
+      this.nextStreak(x, y)
+      this.meteorAt = this.time
+    } else if (
+      id === 'sakura' ||
+      id === 'snow' ||
+      id === 'coast' ||
+      id === 'forest' ||
+      id === 'jellies'
+    ) {
+      const kind = id === 'snow' ? SNOW : id === 'forest' ? LEAF : id === 'jellies' ? PLANKTON : PETAL
+      if ((id === 'sakura' && y > 0.6) || (id === 'forest' && y > 0.59) || (id === 'coast' && y > 0.43))
+        return
+      let left = kind === SNOW ? 75 : kind === PLANKTON ? 56 : kind === PETAL ? 19 : 9
+      for (const p of this.particles) {
+        if (p.kind !== kind) continue
+        this.spawn(p, kind)
+        const phi = r() * tau
+        const radius = 0.026 * Math.sqrt(r())
+        p.x = x + Math.cos(phi) * radius
+        p.y = y + Math.sin(phi) * radius * 1.72
+        p.vx += (r() - 0.46) * 0.137
+        p.vy += kind === PLANKTON ? -r() * 0.042 : (r() - 0.5) * 0.052
+        p.size *= 1.23
+        p.time = 0.14 * r()
+        if (--left <= 0) break
+      }
+    }
   }
 
   private populate() {
     const add = (kind: number, n: number) => {
       for (let i = 0; i < n; i++) {
         const p = {} as Particle
+        p.rank = i / n
         this.spawn(p, kind, true)
         this.particles.push(p)
       }
@@ -175,11 +259,17 @@ export class Motion {
   advance(dt: number, realSeconds: number) {
     this.simulationSeconds += realSeconds
     this.weather = this.forecast(this.simulationSeconds)
+    // Background audio only needs the forecast, not the particle pool.
+    if (dt === 0 && realSeconds > 0) return
+    const before = this.time
     this.time += dt
+    this.pulse[2] = Math.min(10, this.pulse[2] + dt)
     const t = this.time,
       r = this.random,
       w = this.weather
-    this.drift += dt * (0.72 + 0.31 * w.wind + 0.22 * w.movement)
+    const drift = dt * (0.72 + 0.31 * w.wind + 0.22 * w.movement)
+    this.drift += drift
+    this.flow += drift * (1.28 + 0.52 * this.power)
     this.flicker = Math.min(
       0.99,
       Math.max(
@@ -197,7 +287,26 @@ export class Motion {
       this.trainLength = 6 + r() * 6
       this.events[1] = r() < 0.5 ? -1 : 1
     }
-    if (t > this.meteorAt + 0.77) this.meteorAt = t + 22 + r() * 110
+    if (t > this.meteorAt + 0.77) {
+      this.meteorAt = t + 22 + r() * 110
+      this.nextStreak()
+    }
+    if (this.scene.id === 'tokyo') {
+      if (before < this.trainAt && t >= this.trainAt) {
+        this.onCue?.({
+          kind: 'train',
+          direction: this.events[1],
+          duration: this.trainLength / this.motion,
+        })
+      }
+      if (
+        this.power > 0.05 &&
+        this.motion > 0.5 &&
+        before < this.lightningAt + 0.6 &&
+        t >= this.lightningAt + 0.6
+      )
+        this.onCue?.({ kind: 'lightning' })
+    }
     if (t > this.lightningAt + 2) this.lightningAt = t + 18 + r() * 65
     this.events[0] = (t - this.trainAt) / this.trainLength
     this.events[2] = this.motion < 0.5 ? -1 : (t - this.meteorAt) / 0.77
@@ -234,8 +343,7 @@ export class Motion {
       const fade = Math.min(life * 6, (1 - life) * 3, 1)
       const a = p.offset + t * p.spin
       p.angle = a
-      const fraction = i / count
-      const enabled = Math.min(1, Math.max(0, (this.power * 1.24 + 0.055 - fraction) * 36))
+      const enabled = Math.min(1, Math.max(0, (this.power * 1.31 - p.rank) * 36))
       switch (p.kind) {
         case SPARK:
           p.vx += dt * (Math.sin(p.y * 29 + t * 4.2 + p.offset) * 0.095 - p.vx * 0.44)

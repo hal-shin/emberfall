@@ -59,6 +59,13 @@ vec3 renderWorld(vec2 uv) {
   float beams=fbm(vec2(ray*27.+t*.077,t*.123));
   vec3 color=mix(vec3(.002,.019,.068),vec3(.012,.143,.26),1.-p.y);
   color+=vec3(.041,.405,.564)*sun*beams;
+  if(uPulse.z<4.) {
+    float t0=uPulse.z;
+    vec2 d=(p-uPulse.xy)*vec2(1.77,1.);
+    float spark=noise3(vec3(d*73.,t0*.61));
+    float flash=gauss(d/(.042+.11*t0))*(1.-exp(-t0*17.))*exp(-1.17*t0);
+    color+=vec3(.16,.89,1.)*flash*(.35+spark)*uPower;
+  }
   for(int i=0;i<9;i++) {
     float fi=float(i);
     float z=.29+.71*fract(fi*.379+.227);
@@ -71,7 +78,8 @@ vec3 renderWorld(vec2 uv) {
     center.y+=.009*z*sin(phase+.83);
     if (i==8){
       z=1.;
-      center=vec2(.512+.091*sin(.062*t+.99),.389+.071*sin(t*.13)+.015*sin(phase+.83));
+      vec2 current = vec2(value(vec2(.043*t,3.)),value(vec2(.07*t,19.)))-.5;
+      center=vec2(.512+.088*sin(.062*t+.99),.389+.066*sin(t*.13)+.015*sin(phase+.83))+.081*current;
     }
     vec2 q=(p-center)*vec2(1.778,1.)/((.024+.11*z*z)*(i==8?1.34:1.));
     q=rot(q,.18*sin(.37*t+fi)+(i==8?.19:.0));
