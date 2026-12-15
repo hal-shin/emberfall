@@ -19,7 +19,7 @@ import { asset } from './assets.ts'
 import { sceneById, sounds, styles, thumbnail } from './catalog.ts'
 import { mountScreen } from './engine/screen.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
-import { activeMix, toggleFavorite, usePlayer } from './state.ts'
+import { listeningLayers, toggleFavorite, usePlayer } from './state.ts'
 import { Gallery } from './ui/Gallery.tsx'
 import { hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
 import { PanelView } from './ui/Panels.tsx'
@@ -105,8 +105,8 @@ function Title() {
   const state = usePlayer()
   const { scene, favorites, muted, mode, volume } = state
   const liked = favorites.includes(scene)
-  const tracks = activeMix(state)
-    .layers.filter((l) => !l.muted && l.level > 0)
+  const tracks = listeningLayers(state)
+    .filter((l) => !l.muted && l.level > 0)
     .map((l) => sounds[l.id])
   return (
     <div className="now">
@@ -147,7 +147,7 @@ function Title() {
 function Transport() {
   const state = usePlayer()
   const { mode, volume, muted } = state
-  const noTracks = !activeMix(state).layers.some((layer) => !layer.muted && layer.level > 0)
+  const noTracks = !listeningLayers(state).some((layer) => !layer.muted && layer.level > 0)
   const playing = mode === 'playing'
   const label = playing ? 'Pause' : muted || !volume || noTracks ? 'Play muted' : 'Play with sound'
   return (

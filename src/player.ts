@@ -2,10 +2,10 @@ import { sceneById, sceneIds, thumbnail, type SceneId } from './catalog.ts'
 import { Sound } from './engine/sound.ts'
 import { listenForMixLinks } from './links.ts'
 import {
-  activeMix,
   clamp,
   defaults,
   get,
+  listeningLayers,
   notify,
   persistSettings,
   set,
@@ -151,7 +151,7 @@ export function mountPlayer() {
           .then(() => {
             if (run !== id || disposed) return
             const current = get()
-            audio.mix(activeMix(current).layers)
+            audio.mix(listeningLayers(current))
             audio.setVolume(current.volume, current.muted)
             audio.setTimer(current.timer, current.burnDown)
             audio.play()
@@ -164,11 +164,12 @@ export function mountPlayer() {
     if (state.mode !== 'playing') return
     if (
       changedScene ||
+      prev.solo !== state.solo ||
       prev.sharedLayers !== state.sharedLayers ||
       prev.linked?.layers !== state.linked?.layers ||
       prev.mixes[prev.scene]?.layers !== state.mixes[state.scene]?.layers
     )
-      audio.mix(activeMix(state).layers)
+      audio.mix(listeningLayers(state))
     if (prev.volume !== state.volume || prev.muted !== state.muted)
       audio.setVolume(state.volume, state.muted)
     if (prev.timer !== state.timer || prev.burnDown !== state.burnDown)

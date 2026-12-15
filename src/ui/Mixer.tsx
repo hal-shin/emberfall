@@ -12,6 +12,7 @@ import {
   Droplets,
   Flame,
   Flower2,
+  Headphones,
   Minus,
   Music2,
   Plus,
@@ -24,6 +25,7 @@ import {
   defaults,
   activeMix,
   get,
+  set,
   maxLayers,
   carrySounds,
   updateMix,
@@ -52,9 +54,15 @@ const soundIcons: Record<SoundId, LucideIcon> = {
   brown: AudioLines,
 }
 
+function endSolo() {
+  if (get().solo) set({ solo: null })
+}
+
 export function Mixer() {
   const state = usePlayer()
+  const { solo } = state
   const layers = activeMix(state).layers
+  const canSolo = layers.filter((layer) => !layer.muted && layer.level > 0).length > 1
   const [pick, setPick] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [removed, setRemoved] = useState<{ layer: Layer; index: number }>()
@@ -67,10 +75,23 @@ export function Mixer() {
     setPick(null)
     setSaving(false)
     setRemoved(undefined)
+    return endSolo
   }, [state.scene])
+
+  useEffect(() => {
+    if (!solo) return
+    if (
+      pick !== null ||
+      saving ||
+      !canSolo ||
+      !layers.some((layer) => layer.id === solo && !layer.muted && layer.level > 0)
+    )
+      endSolo()
+  }, [pick, saving, layers, solo, canSolo])
 
   function modify(index: number, patch: Partial<Layer>, audible = false) {
     const current = activeMix(get()).layers
+    if (solo && current[index].id !== solo) endSolo()
     updateMix({ layers: current.map((layer, i) => (i === index ? { ...layer, ...patch } : layer)) })
     if (audible) previewEdit()
   }
@@ -120,18 +141,33 @@ export function Mixer() {
         <span className="readout">{Math.round(state.volume * 100)}%</span>
       </div>
       <div className="group-heading">
-        <h3>Sound layers</h3>
-        <button
-          className="text-link small"
-          onClick={() => {
-            setRemoved(undefined)
-            updateMix({ layers: defaults(state.scene).layers })
-            previewEdit()
-          }}
-        >
-          <RotateCcw size={14} />
-          Reset
-        </button>
+        <h3 aria-live="polite">
+          {solo ? (
+            <>
+              <Headphones size={16} /> {sounds[solo]}
+            </>
+          ) : (
+            'Sound layers'
+          )}
+        </h3>
+        {solo ? (
+          <button className="text-link small accent" onClick={endSolo}>
+            <AudioLines size={15} />
+            Full mix
+          </button>
+        ) : (
+          <button
+            className="text-link small"
+            onClick={() => {
+              setRemoved(undefined)
+              updateMix({ layers: defaults(state.scene).layers })
+              previewEdit()
+            }}
+          >
+            <RotateCcw size={14} />
+            Reset
+          </button>
+        )}
       </div>
       {!layers.length && (
         <p className="muted-copy">This scene is silent. Add a sound to begin a new mix.</p>
@@ -140,8 +176,10 @@ export function Mixer() {
         {layers.map((layer, i) => {
           const label = sounds[layer.id]
           const Icon = soundIcons[layer.id]
+          const silent = layer.muted || !layer.level
+          const selected = solo === layer.id
           return (
-            <div key={layer.id} className={'layer' + (layer.muted ? ' silent' : '')}>
+            <div key={layer.id} className={'layer' + (silent || (solo && !selected) ? ' silent' : '')}>
               <button
                 className="layer-name"
                 aria-label={'Replace ' + label}
@@ -157,6 +195,21 @@ export function Mixer() {
                 value={layer.level}
                 onChange={(level) => modify(i, { level, muted: false }, level > 0)}
               />
+              {layers.length > 1 && (
+                <button
+                  className="solo"
+                  aria-label={'Solo ' + label}
+                  aria-pressed={selected}
+                  title={selected ? 'Return to full mix' : 'Hear only ' + label.toLowerCase()}
+                  disabled={silent || !canSolo}
+                  onClick={() => {
+                    set({ solo: selected ? null : layer.id })
+                    previewEdit()
+                  }}
+                >
+                  <span>Solo</span>
+                </button>
+              )}
               <IconButton
                 label={(layer.muted || !layer.level ? 'Unmute ' : 'Mute ') + label}
                 onClick={() => {
@@ -170,6 +223,7 @@ export function Mixer() {
                 className="remove"
                 label={'Remove ' + label}
                 onClick={() => {
+                  endSolo()
                   setRemoved({ layer, index: i })
                   updateMix({ layers: layers.filter((_, n) => n !== i) })
                 }}
@@ -202,6 +256,7 @@ export function Mixer() {
           label="Keep sounds across scenes"
           checked={!!state.sharedLayers && !state.linked}
           onChange={(enabled) => {
+            endSolo()
             setRemoved(undefined)
             carrySounds(enabled)
           }}

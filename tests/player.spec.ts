@@ -586,6 +586,48 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
   }
 })
 
+test('Solo isolates the selected sound at the output without rewriting the mix', async ({ page }) => {
+  const hash = '#hearth/glass/65-100/white45.brown50.rain31m'
+  await page.goto(url + hash, { waitUntil: 'domcontentloaded' })
+  await expect(stage(page)).toHaveAttribute('aria-busy', 'false')
+  await button(page, 'Sound mixer').click()
+  const solo = button(page, 'Solo Brown noise')
+  const brightness = () =>
+    page.evaluate(() => {
+      const meter = window.meter!
+      const data = new Float32Array(meter.fftSize)
+      meter.getFloatTimeDomainData(data)
+      let power = 0
+      let difference = 0
+      for (let i = 1; i < data.length; i++) {
+        power += data[i] ** 2
+        difference += (data[i] - data[i - 1]) ** 2
+      }
+      // Silence should fail both the dark and bright signal checks.
+      return power > 0.0005 ? Math.sqrt(difference / power) : NaN
+    })
+  await expect(button(page, 'Solo Rainfall')).toBeDisabled()
+  await solo.click()
+  await expect(solo).toHaveAttribute('aria-pressed', 'true')
+  await audible(page)
+  await expect.poll(brightness).toBeLessThan(0.08)
+  await button(page, 'Solo White noise').click()
+  await expect(solo).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(brightness).toBeGreaterThan(0.95)
+  await solo.click()
+  await expect.poll(brightness).toBeLessThan(0.08)
+  await button(page, 'Full mix').click()
+  await expect.poll(brightness).toBeGreaterThan(0.3)
+  await solo.click()
+  await expect.poll(brightness).toBeLessThan(0.08)
+  await closePanel(page)
+  await expect.poll(brightness).toBeGreaterThan(0.3)
+  await button(page, 'Sound mixer').click()
+  await expect(solo).toHaveAttribute('aria-pressed', 'false')
+  await expect(button(page, 'Unmute Rainfall')).toBeVisible()
+  expect(new URL(page.url()).hash).toBe(hash)
+})
+
 test('layer edits respect master mute and pause, and removal is reversible', async ({ page }) => {
   await open(page)
   await button(page, 'Play with sound').click()
@@ -593,7 +635,11 @@ test('layer edits respect master mute and pause, and removal is reversible', asy
   await page.keyboard.press('m')
   await expect.poll(() => rms(page)).toBeLessThan(0.0001)
   await button(page, 'Sound mixer').click()
+  await button(page, 'Solo Night insects').click()
+  await expect(button(page, 'Full mix')).toBeVisible()
+  expect(await rms(page)).toBeLessThan(0.0001)
   await button(page, 'Remove Night insects').click()
+  await expect(button(page, 'Full mix')).toHaveCount(0)
   await expect(button(page, 'Replace Night insects')).toHaveCount(0)
   await button(page, 'Undo').click()
   await expect(page.getByRole('slider', { name: 'Night insects volume' })).toHaveValue('22')
@@ -607,6 +653,8 @@ test('layer edits respect master mute and pause, and removal is reversible', asy
   await audible(page)
   await button(page, 'Pause').click()
   await button(page, 'Sound mixer').click()
+  await button(page, 'Solo Crackling fire').click()
+  await expect(button(page, 'Full mix')).toBeVisible()
   await button(page, 'Replace Soft wind').click()
   await button(page, 'White noise').click()
   await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')

@@ -40,6 +40,7 @@ export type Timer = { start: number; end: number }
 type Session = {
   linked: Recipe | null
   panel: Panel | null
+  solo: SoundId | null
   mode: 'preview' | 'playing' | 'paused' | 'asleep'
   timer: Timer | null
   hidden: boolean
@@ -144,6 +145,7 @@ export const usePlayer = create<Settings & Session>(() => ({
   ...readSettings(),
   linked: null,
   panel: null,
+  solo: null,
   timer: null,
   mode: 'preview',
   hidden: false,
@@ -161,6 +163,16 @@ export function activeMix(state: MixState) {
   const local = sceneMix(state)
   return state.sharedLayers && !state.linked ? { ...local, layers: state.sharedLayers } : local
 }
+
+// Solo is only for listening. Saving, sharing and switching scenes always
+// operate on the intact mix, including the listener's individual mutes.
+export function listeningLayers(state: MixState & Pick<Session, 'solo' | 'panel'>) {
+  const { layers } = activeMix(state)
+  if (!state.solo || state.panel !== 'mix') return layers
+  const selected = layers.find((layer) => layer.id === state.solo)
+  return selected && !selected.muted && selected.level > 0 ? [selected] : layers
+}
+
 export function carrySounds(enabled: boolean) {
   const state = get()
   const sharedLayers = enabled ? activeMix(state).layers : null
