@@ -351,6 +351,31 @@ test('birdsong and chimes leave room for one another and for quiet', () => {
   for (let i = 1; i < starts.length; i++) assert(starts[i].step - starts[i - 1].step >= 36)
 })
 
+test('pages, pencil and cups take turns and leave the room quiet between gestures', () => {
+  // Isolate the details so the continuous room tone cannot mask overlaps.
+  const engine = engineWith({ pages: 0.14, pencil: 0.12, cups: 0.08 })
+  const [page, pencil, cups] = ['pages', 'pencil', 'cups'].map(
+    (id) => engine.slots[LAYERS.indexOf(id)].voice,
+  )
+  // All three ask to start one second in, after the initial fade.
+  page.wait = pencil.wait = cups.wait = RATE
+  const block = stereo(RATE / 20)
+  const heard = [0, 0, 0]
+  let quiet = 0
+  for (let i = 0; i < 1200; i++) {
+    engine.process(...block)
+    const active = [page.time < 1, pencil.time < 1 || pencil.left > 0, cups.left > 0 || cups.tap > 0.01]
+    assert(active.filter(Boolean).length <= 1, 'overlapping gestures at ' + i / 20 + ' seconds')
+    for (let j = 0; j < active.length; j++) if (active[j]) heard[j]++
+    if (rms(block[0]) < 0.0001 && rms(block[1]) < 0.0001) quiet++
+  }
+  assert(
+    heard.every((count) => count > 1),
+    'all three layers should have a turn',
+  )
+  assert(quiet > 1200 * 0.7, 'most of the minute should belong to the background')
+})
+
 test('white, pink, and brown noise have progressively more low-frequency energy', () => {
   const ratios = []
   for (const name of ['white', 'pink', 'brown']) {

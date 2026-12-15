@@ -68,3 +68,19 @@ const results = scenes.map((scene) => {
   }
 })
 console.table(results)
+
+// Check the sound as shipped, including relative scene levels and master
+// gain. A layer can pass its individual test and still dominate a scene.
+if (process.argv.includes('--check')) {
+  const means = results.map((row) => Number(row['mean LUFS']))
+  const spread = Math.max(...means) - Math.min(...means)
+  const warnings = []
+  if (spread > 2) warnings.push('The scene averages span ' + spread.toFixed(1) + ' LU.')
+  for (const row of results) {
+    const mean = Number(row['mean LUFS'])
+    if (mean < -35 || mean > -32) warnings.push(row.scene + ' averaged ' + mean + ' LUFS.')
+    if (row['peak dBFS'] > -12) warnings.push(row.scene + ' peaked at ' + row['peak dBFS'] + ' dBFS.')
+  }
+  if (warnings.length) throw Error(warnings.join('\n'))
+  console.log('Default mixes passed. Loudness spread was ' + spread.toFixed(1) + ' LU.')
+}

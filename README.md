@@ -99,7 +99,7 @@ pnpm dev
 - `pnpm build` creates the static site in `.work/dist`, including the offline download. `pnpm portable` also places `Emberfall.html` at the project root.
 - `pnpm thumbnails` rebuilds the gallery from real frames using Chrome and `cwebp`. Pass style IDs to regenerate a subset, for example `pnpm thumbnails wood glass`. Only this capture process fixes the scene seed and clock.
 - `node scripts/benchmark.mjs` measures audio rendering in 128-frame blocks for silence, fire, the café, six layers, and a stress test with all 22 layers.
-- `node scripts/levels.mjs` uses FFmpeg to measure the loudness of three different one-minute runs of every default mix at the initial master volume.
+- `node scripts/levels.mjs --check` uses FFmpeg to measure three different one-minute runs of each default mix at the initial volume, before the browser’s final compressor. It checks that scene averages stay between −35 and −32 LUFS, the loudest and quietest averages stay within 2 loudness units, and sample peaks leave at least 12 dB of headroom. Omit `--check` for just the report.
 
 ### Browser checks
 
