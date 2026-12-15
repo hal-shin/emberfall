@@ -1,3 +1,4 @@
+import { asset } from './assets.ts'
 import type { Regime } from './engine/weather.ts'
 
 export const sounds = {
@@ -129,9 +130,12 @@ export type SceneId = Scene['id']
 export const sceneIds = scenes.map((scene) => scene.id)
 export const sceneById = (id: SceneId) => scenes.find((s) => s.id === id) ?? scenes[0]
 
-export const thumbnail = (scene: SceneId, style: Style) => '/thumbs/' + scene + '-' + style + '.webp'
+export const thumbnail = (scene: SceneId, style: Style) =>
+  asset('/thumbs/' + scene + '-' + style + '.webp')
 export function backdrop(scene: SceneId, style: Style, tall = false) {
   if (scene === 'galaxy' || scene === 'jellies') return null
   const variant = tall && scene === 'alpine' ? '-tall' : ''
-  return '/art/' + scene + variant + (style === 'oil' && scene !== 'aurora' ? '-oil' : '') + '.webp'
+  return asset(
+    '/art/' + scene + variant + (style === 'oil' && scene !== 'aurora' ? '-oil' : '') + '.webp',
+  )
 }

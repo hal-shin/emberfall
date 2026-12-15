@@ -1,3 +1,4 @@
+import { asset } from '../assets.ts'
 import { levels, type Layer, type Timer, sleepProgress } from '../state.ts'
 import type { Weather } from './weather.ts'
 
@@ -7,7 +8,7 @@ type VoiceBank = {
   process(left: Float32Array, right: Float32Array): void
 }
 
-const url = '/audio/engine.js'
+const url = asset('/audio/engine.js')
 
 // One long-lived graph, with independent ramps for the transport, master fader,
 // and sleep fade. Changes to one never cancel the automation on another.

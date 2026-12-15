@@ -15,6 +15,7 @@ import {
   SkipForward,
   SlidersHorizontal,
 } from 'lucide-react'
+import { asset } from './assets.ts'
 import { sceneById, sounds, styles, thumbnail } from './catalog.ts'
 import { mountScreen } from './engine/screen.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
@@ -51,7 +52,7 @@ function Header() {
         onClick={() => togglePanel('help')}
         aria-expanded={panel === 'help'}
       >
-        <img src="/ember.svg" alt="" />
+        <img src={asset('/ember.svg')} alt="" />
         <span>Emberfall</span>
       </button>
       <div className="tools">
