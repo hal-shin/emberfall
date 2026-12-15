@@ -138,7 +138,9 @@
   .profiles a:hover svg {
     color: var(--accent);
   }
-  .about-back:hover,
+  .about-back:hover {
+    background: #142033f5;
+  }
   .profiles a:hover {
     background: #ffffff12;
   }
