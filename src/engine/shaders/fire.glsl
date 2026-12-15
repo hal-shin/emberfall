@@ -92,6 +92,12 @@ vec3 renderWorld(vec2 uv){
   color+=mask.b*warmth*bright*(.043+.13*color.r)*(.55+uFlicker)*(1.-mask.g*.79);
   color*=1.+mask.b*(uFlicker-.47)*.28;
   color+=warmth*light*bright*.142*(1.-mask.g*.79);
+  // Individual coals brighten and cool, including when the flame dies away.
+  if (mask.b>.03 && color.r>color.b+.13) {
+    float coal=smoothstep(.26,.82,color.r-color.b)*mask.b;
+    float oxygen=noise3(vec3(uv*vec2(83.,59.),t*1.43))-.5;
+    color+=vec3(.31,.24,.045)*coal*oxygen*(.62+.47*bright);
+  }
   if(abs(p.x)>1.8 || p.y < -.24 || p.y>2. || uPower<.001) return color;
   vec2 b=p;
   if(uStyle==1) b+=(brush(uv,1.25)-uv)*vec2(1.,-1.)/extent*1.44;
@@ -105,6 +111,9 @@ vec3 renderWorld(vec2 uv){
   if (b.y>1.26 || b.y<-.1 || abs(b.x)>1.37) return color;
   float live = smoothstep(.01,.16,uPower);
   #ifdef HEARTH
+    // The arch and the front bed of logs sit in front of the flame.
+    float arch=.039+.67*sq(uv.x-.5);
+    live*=smoothstep(arch,arch+.051,uv.y);
     vec2 behind=sheet(b,t,1.,1.88);
   #else
     vec2 behind=sheet(b,t,1.,1.28);
@@ -112,7 +121,10 @@ vec3 renderWorld(vec2 uv){
   vec2 core=sheet(b*vec2(1.17,1.035)+vec2(.12,-.035),t*.88,4.1,.91);
   float occlusion=mask.g;
   #ifdef HEARTH
-    float baseShade=smoothstep(.09,.38,p.y*height);
+    float baseShade=1.-smoothstep(.488,.685,uv.y);
+    occlusion=max(occlusion,.92*smoothstep(.541,.652,uv.y));
+    behind.y*=mix(.14,1.,baseShade);
+    core.y*=mix(.15,1.,baseShade);
   #else
     float baseShade=smoothstep(.055,.365,p.y*height);
     behind.y*=mix(.24,1.,baseShade);
@@ -126,6 +138,7 @@ vec3 renderWorld(vec2 uv){
   #ifdef HEARTH
     vec2 third=sheet(vec2(b.x*1.04-.23,b.y*1.21),t*1.09,8.8,1.24);
     third.x*=live*occult*.8;
+    third.y*=mix(.23,1.,baseShade);
     color=burn(color,third,1.35);
   #endif
   vec2 nearP = b;
@@ -134,9 +147,12 @@ vec3 renderWorld(vec2 uv){
   vec2 front=sheet(nearP,t*1.19,9.3,1.23);
   float openings=smoothstep(.26,.74,noise3(vec3(nearP.x*4.,nearP.y*.8,t*1.4)));
   front.x *= live*(.084+.86*openings)*(.87-.70*mask.g);
-  #ifndef HEARTH
+  #ifdef HEARTH
+    front.y*=mix(.20,1.,baseShade);
+    front.x*=mix(.09,1.,baseShade);
+  #else
     front.y*=mix(.27,1.,baseShade);
-    front.x*=mix(.68,1.,baseShade);
+    front.x*=mix(.42,1.,baseShade);
   #endif
   color=burn(color,front,1.23);
   // Fine tongues from separate pockets of fuel flicker across the split wood.
