@@ -27,15 +27,18 @@ async function loadArt(url: string | null) {
   if (!url) return null
   const image = new Image()
   image.decoding = 'async'
-  image.src = url
+  // Start decoding only after the request has delivered its bytes. WebKit
+  // cancels pending network requests before pagehide on a quick refresh.
+  // Calling decode() earlier makes that cancellation look like corrupt art.
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve()
+    image.onerror = () => reject(new Error('Could not load scene artwork'))
+    image.src = url
+  })
   try {
     await image.decode()
   } catch (error) {
-    // WebKit can cancel a decode while navigating, before it sends pagehide.
-    // Only report a failure if this page gets another frame and the browser
-    // still has no usable pixels. A cached image may already be drawable.
-    if (!(error instanceof DOMException) || error.name !== 'EncodingError') throw error
-    await new Promise(requestAnimationFrame)
+    // A decoded, cached image can remain drawable after an interrupted decode.
     if (!image.complete || !image.naturalWidth) throw error
   }
   return image
