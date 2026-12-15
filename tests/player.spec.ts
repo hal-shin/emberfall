@@ -724,3 +724,38 @@ test('a hosted mix can be copied to another screen without leaking the local pat
   await button(page, 'Back to library').click()
   await expect(share).toBeVisible()
 })
+
+test('a visibility change pauses drawing but keeps the audio clock and sleep timer running', async ({
+  page,
+}) => {
+  await open(page)
+  await button(page, 'Sleep timer').click()
+  await button(page, '15 min').click()
+  await audible(page)
+  // Headless browsers can keep every page visible. Deliver the same signal
+  // the browser sends on a tab switch while keeping the real audio graph.
+  const visibility = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  const clock = () => page.evaluate(() => window.meter!.context.currentTime)
+  await visibility(true)
+  const still = await frame(page)
+  const before = await clock()
+  await expect.poll(clock).toBeGreaterThan(before + 1.15)
+  expect(await frame(page)).toEqual(still)
+  await audible(page)
+  await visibility(false)
+  await expect.poll(async () => (await frame(page)).hash).not.toBe(still.hash)
+  await audible(page)
+  await visibility(true)
+  await page.evaluate(() => {
+    window.offset += 901000
+  })
+  await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect.poll(() => page.evaluate(() => window.meter?.context.state)).toBe('suspended')
+  await visibility(false)
+  await expect(stage(page)).toBeHidden()
+  expect(await rms(page)).toBe(0)
+})
