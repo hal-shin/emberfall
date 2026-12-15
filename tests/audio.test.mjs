@@ -202,7 +202,10 @@ test('every solo layer is balanced, stereo, finite, and free of sustained DC or 
     const channels = render(e, RATE * 35)
     const sound = stats(channels)
     const detail = `${name} ${JSON.stringify(sound)}`
-    assert(sound.rms >= 0.067 && sound.rms <= 0.119, detail)
+    // Narrow calls around 2–5 kHz sound piercing at the RMS of the bass-heavy beds.
+    const [low, high] =
+      name === 'birds' ? [0.024, 0.043] : name === 'crickets' ? [0.017, 0.032] : [0.067, 0.119]
+    assert(sound.rms >= low && sound.rms <= high, detail)
     assert(sound.peak > 0.13 && sound.peak < 0.9, detail)
     assert(sound.correlation > -0.1 && sound.correlation < 0.985, detail)
     assert(Math.abs(sound.mean) < 0.002, detail)

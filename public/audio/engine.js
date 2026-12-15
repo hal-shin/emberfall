@@ -876,50 +876,87 @@ class City extends Voice {
   }
 }
 
-// Frequency contours for liquid two-tone whistles, short tweets, and rolling trills.
+// Short contours for the start, middle and end of a call. The birds vary
+// their register, phrasing and timing independently on either side of the trees.
+// Each syllable has three pitches (Hz), a duration and a rest (milliseconds).
 const SONGS = [
-  { center: 2450, length: 0.145, rise: 0.63, end: 0.86, harmonics: 0.17, flutter: 0.013 },
-  { center: 3300, length: 0.096, rise: 1.03, end: 0.67, harmonics: 0.11, flutter: 0.025 },
-  { center: 1860, length: 0.235, rise: 0.5, end: 1.14, harmonics: 0.24, flutter: 0.038 },
-  { center: 4010, length: 0.074, rise: 0.91, end: 0.78, harmonics: 0.065, flutter: 0.017 },
+  [
+    [1670, 1850, 1790, 218, 46],
+    [2170, 2030, 1720, 118, 24],
+    [1530, 2260, 2340, 149, 83],
+    [1870, 1660, 1740, 116, 32],
+    [2300, 2610, 1890, 81, 38],
+  ],
+  [
+    [2450, 2280, 2340, 177, 64],
+    [2120, 2130, 2050, 115, 26],
+    [2130, 2090, 2020, 164, 170],
+    [2210, 2540, 2650, 84, 27],
+    [2470, 2700, 2620, 93, 32],
+  ],
+  [
+    [3000, 3600, 3330, 78, 61],
+    [2920, 3130, 2410, 83, 43],
+    [2910, 3470, 3260, 67, 32],
+    [2510, 3120, 2670, 55, 28],
+    [2670, 3190, 2630, 57, 34],
+    [2740, 3490, 2560, 58, 26],
+  ],
+  [
+    [1990, 2180, 2370, 110, 28],
+    [2510, 2470, 2220, 92, 32],
+    [1900, 1800, 1730, 198, 128],
+    [1410, 1780, 2110, 92, 68],
+    [2340, 2200, 1870, 184, 36],
+  ],
 ]
 
 class Birds extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
     this.callers = [
-      { wait: this.seconds(0.44, 0.95), direction: -1, syllable: 0, progress: 1 },
-      { wait: this.seconds(2.5, 5.5), direction: 1, syllable: 0, progress: 1 },
+      { wait: this.seconds(0.51, 1.2), direction: -1, left: 0, progress: 1 },
+      { wait: this.seconds(2.2, 5.8), direction: 1, left: 0, progress: 1 },
     ]
-    this.breath = new Band(3550, 0.79, rate)
-    this.reflections = new Reflections(rate, 0.022, 0.043, 0.074)
+    this.breath = new Band(2850, 1.42, rate)
+    this.waver = new LowPass(116, rate)
+    this.air = new LowPass(4750, rate)
+    this.sideAir = new LowPass(4300, rate)
+    this.trees = new Space(rate, 1.97, 0.71, 4650)
   }
 
   sing(bird, weather) {
-    if (!bird.syllable) {
+    if (!bird.left) {
       bird.song = SONGS[Math.floor(this.random() * SONGS.length)]
-      bird.syllable = 2 + Math.floor(this.random() * 5)
-      bird.shift = this.between(0.84, 1.16)
-      bird.pan = bird.direction * this.between(0.29, 0.74)
-      bird.distance = this.between(0.5, 1.0)
+      bird.index = this.random() < 0.77 ? 0 : 1
+      bird.left = bird.song.length - bird.index - Math.floor(this.random() ** 1.5 * 3.65)
+      bird.shift = this.between(0.89, 1.09)
+      bird.pace = this.between(0.69, 1.09)
+      bird.pan = bird.direction * this.between(0.2, 0.64)
+      bird.distance = this.between(0.54, 0.85)
     }
-    const { song } = bird
-    bird.progress = 0
-    bird.step = 1 / (this.rate * song.length * this.between(0.74, 1.38))
-    bird.pitch = this.pitch(
-      Math.min(this.rate * 0.39, song.center * bird.shift * this.between(0.91, 1.07)),
-    )
-    bird.phase = 0
-    bird.volume = this.between(0.53, 0.88) * bird.distance
-    bird.bend = this.between(0.38, 0.63)
-    bird.flutter = this.between(2.0, 5.8)
-    bird.syllable--
-    const gap = bird.syllable ? this.seconds(0.032, 0.19) : this.seconds(1.1, 5.2)
-    bird.wait = Math.ceil(1 / bird.step + gap / (0.79 + 0.43 * weather.detail))
+    const [start, bend, end, duration, rest] = bird.song[bird.index++]
+    const factor = bird.shift * this.between(0.965, 1.035)
+    bird.start = this.pitch(start * factor)
+    bird.bend = this.pitch(bend * factor)
+    bird.end = this.pitch(end * factor)
+    bird.turn = this.between(0.28, 0.7)
+    bird.phase = bird.progress = 0
+    bird.step = 1000 / (this.rate * duration * bird.pace * this.between(0.85, 1.13))
+    bird.volume = this.between(0.68, 1.02) * bird.distance
+    bird.flutter = this.pitch(this.between(15, 32))
+    bird.vibrato = this.between(0, TAU)
+    bird.depth = this.between(0.006, 0.031)
+    bird.left--
+    const gap = bird.left
+      ? 0.001 * this.rate * rest * bird.pace * this.between(0.67, 1.42)
+      : this.seconds(2.2, 5.4)
+    bird.wait = Math.ceil(1 / bird.step + gap / (0.81 + 0.39 * weather.detail))
   }
 
   next(weather) {
     const breath = this.breath.next(this.noise())
+    const flutter = this.waver.next(this.noise())
     let mid = 0
     let side = 0
     for (let i = 0; i < this.callers.length; i++) {
@@ -927,89 +964,94 @@ class Birds extends Voice {
       if (--bird.wait <= 0) this.sing(bird, weather)
       const t = bird.progress
       if (t >= 1) continue
-      const { song, bend } = bird
-      const arch =
-        t < bend
-          ? song.rise + (1 - song.rise) * smooth(t / bend)
-          : 1 + (song.end - 1) * smooth((t - bend) / (1 - bend))
-      const trill = Math.sin(TAU * t * bird.flutter)
-      const envelope = smooth(Math.min(t * 11, 1)) * smooth(Math.min((1 - t) * 3.2, 1))
-      const partial = bird.pitch * (arch + song.flutter * trill)
+      const turn = bird.turn
+      const pitch =
+        t < turn
+          ? bird.start + (bird.bend - bird.start) * smooth(t / turn)
+          : bird.bend + (bird.end - bird.bend) * smooth((t - turn) / (1 - turn))
+      const trill = Math.sin(bird.vibrato)
+      const envelope = smooth(Math.min(t * 6, 1)) * smooth(Math.min((1 - t) * 2.7, 1))
+      const partial = pitch * (1 + bird.depth * trill + 0.14 * flutter)
       const upper = clamp01((0.24 - partial / TAU) / 0.045)
-      const overtones = upper * song.harmonics * Math.sin(bird.phase * 2 + 0.2 * trill)
+      const whistle = Math.sin(bird.phase) + upper * 0.18 * Math.sin(bird.phase * 2 + 0.23 * trill)
       const sample =
-        envelope *
-        bird.volume *
-        (0.85 + 0.15 * trill) *
-        (Math.sin(bird.phase) + overtones + 0.14 * breath)
+        envelope * bird.volume * (0.74 + 0.23 * trill + 1.33 * flutter) * (whistle + 0.34 * breath)
       mid += sample
       side += sample * bird.pan
       bird.phase = wrap(bird.phase + partial)
+      bird.vibrato = wrap(bird.vibrato + bird.flutter)
       bird.progress += bird.step
     }
-    const reflection = this.reflections.next(mid)
-    const energy = 0.9 + 0.22 * weather.intensity
-    this.side = (side + this.reflections.side) * energy
-    return (mid + reflection) * energy
+    const dry = this.air.next(mid)
+    const echo = this.trees.next(dry)
+    const energy = 0.87 + 0.24 * weather.intensity
+    this.side = (this.sideAir.next(side) + this.trees.side * 0.56) * energy
+    return (0.83 * dry + echo * 0.74) * energy
   }
 }
 
+// A field of insects. A scrape excites each wing for a few milliseconds.
+// Individual groups pause, fall back into the distance and answer each other.
 class Crickets extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.insects = [3940, 4480, 3220, 4760, 2910].map((frequency, index) => {
-      const pitch = this.pitch(frequency * this.between(0.91, 1.09))
+    this.insects = [3630, 3260, 2220, 4530, 2840, 3910, 2600, 4950].map((frequency, i) => {
+      const hz = frequency * this.between(0.94, 1.06)
       return {
         phase: 0,
-        pitch,
-        harmonic: 0.12 * clamp01((0.24 - pitch / TAU) / 0.045),
-        chirp: this.between(0.03, 0.91),
-        pace: this.between(0.95, 2.75) / rate,
-        pulses: 3 + (index % 3),
-        pan: [-0.64, 0.52, -0.18, 0.81, 0.24][index],
-        timing: this.between(0.64, 1.24),
-        gain: [0.19, 0.17, 0.23, 0.125, 0.095][index],
-        time: this.between(0, TAU),
-        pattern: (TAU * this.between(0.034, 0.113)) / rate,
+        pitch: this.pitch(hz),
+        frequency: hz,
+        wing: new Band(hz, this.between(8, 21), rate),
+        pan: (i % 2 ? -1 : 1) * this.between(0.21, 0.81),
+        left: 0,
+        wait: this.seconds(0, 0.91),
+        age: 1,
+        strength: this.between(0.33, 0.83),
+        pace: this.between(0.023, 0.047),
+        tide: this.between(0, TAU),
+        speed: this.pitch(this.between(0.037, 0.126)),
+        gain: 0,
       }
     })
-    this.grit = new Band(3760, 1.25, rate)
+    this.meadow = new Space(rate, 1.34, 0.72, 5440)
+    this.leaves = new LowPass(4560, rate)
+    this.sideLeaves = new LowPass(4610, rate)
   }
 
   next(weather) {
     let mid = 0
     let side = 0
-    const grit = this.grit.next(this.noise())
     const pace = 0.88 + 0.25 * weather.movement
-    const dwell = 0.5 + 0.13 * weather.detail
     for (let i = 0; i < this.insects.length; i++) {
       const insect = this.insects[i]
-      insect.chirp += insect.pace * insect.timing * pace
-      if (insect.chirp >= 1) {
-        insect.chirp -= 1
-        insect.timing = this.between(0.71, 1.32)
-        insect.pulses = 3 + Math.floor(this.random() * 3)
+      if ((insect.wait -= pace) <= 0) {
+        if (!insect.left) {
+          insect.left = 3 + Math.floor(this.random() * 4)
+          insect.gain = insect.strength * this.between(0.32, 1)
+          insect.pitch = this.pitch(insect.frequency * this.between(0.983, 1.018))
+        }
+        const interval = this.seconds(0.88, 1.14) * insect.pace
+        insect.step = 1 / (interval * this.between(0.54, 0.81))
+        insect.age = 0
+        insect.left--
+        insect.wait = insect.left ? interval : this.seconds(0.19, 0.94) / (0.71 + 0.47 * weather.detail)
       }
-      insect.time = wrap(insect.time + insect.pattern)
-      insect.phase = wrap(insect.phase + insect.pitch)
-      if (insect.chirp >= dwell) continue
-      const pattern = (insect.chirp / dwell) * insect.pulses
-      const t = (pattern % 1) * 1.36
+      insect.tide = wrap(insect.tide + insect.speed)
+      const t = insect.age
       if (t >= 1) continue
-      const wings = smooth(Math.min(t * 5, 1)) * smooth(Math.min((1 - t) * 2.8, 1))
-      const grouping = 0.84 + 0.16 * Math.sin((Math.PI * pattern) / insect.pulses)
-      const presence = 0.3 + 0.7 * smooth(0.5 + 0.5 * Math.sin(insect.time))
-      const sample =
-        insect.gain *
-        wings *
-        grouping *
-        presence *
-        (Math.sin(insect.phase) + 0.17 * grit + insect.harmonic * Math.sin(insect.phase * 2 + 0.53))
+      const wings = smooth(Math.min(t * 5, 1)) * smooth(Math.min((1 - t) * 1.68, 1))
+      const presence = 0.23 + 0.77 * smooth(0.5 + 0.5 * Math.sin(insect.tide))
+      const rub = insect.wing.next(this.noise())
+      const sample = insect.gain * wings * presence * (0.46 * Math.sin(insect.phase) + 1.75 * rub)
       mid += sample
       side += sample * insect.pan
+      insect.phase = wrap(insect.phase + insect.pitch * (1.013 - 0.031 * t + 0.054 * rub))
+      insect.age += insect.step * pace
     }
-    this.side = side
-    return mid
+    const chirp = this.leaves.next(mid)
+    const echo = this.meadow.next(chirp)
+    this.side = this.sideLeaves.next(side) + 0.56 * this.meadow.side
+    return 0.79 * chirp + 0.64 * echo
   }
 }
 
@@ -1230,7 +1272,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.47, 0.79, 0.79, 0.94, 0.137, 0.199, 4.35]
+const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.187, 0.27, 0.79, 0.94, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
