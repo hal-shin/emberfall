@@ -660,16 +660,17 @@ class Waves extends Voice {
 class Stream extends Voice {
   constructor(rate, seed) {
     super(rate, seed)
-    this.pool = new Drops(this, 24)
-    this.rock = new Band(334, 0.84, rate)
-    this.channel = new LowPass(570, rate)
+    this.pool = new Drops(this, 28)
+    this.rock = new Band(222, 0.93, rate)
+    this.channel = new LowPass(490, rate)
     this.foam = new Band(1370, 0.7, rate)
-    this.air = new LowPass(3320, rate)
-    this.sideAir = new LowPass(1670, rate)
+    this.air = new LowPass(2510, rate)
+    this.sideAir = new LowPass(1470, rate)
     this.edge = new Band(3160, 0.82, rate)
-    this.edges = new LowPass(4370, rate)
-    this.sideDrops = new LowPass(4200, rate)
+    this.edges = new LowPass(3410, rate)
+    this.sideDrops = new LowPass(3160, rate)
     this.eddy = new Pole(6.7, rate)
+    this.bank = new Space(rate, 0.97, 0.54, 2950)
     this.step = 1 - decay(0.17, rate)
     this.current = this.target = 0.68
     this.wait = this.flurry = this.turn = this.drips = 0
@@ -685,40 +686,42 @@ class Stream extends Voice {
     const flow = (0.84 + 0.38 * weather.intensity) * (0.57 + 0.62 * this.current)
     if (--this.wait <= 0) {
       const size = this.random() ** 1.95
-      const pitch = 680 + 2580 * (1 - size) ** 1.7
+      const pitch = 595 + 2150 * (1 - size) ** 1.83
       this.pool.hit(
         pitch,
-        this.between(0.9, 3.6),
-        this.between(0.016, 0.12) * (0.68 + 0.5 * size),
-        1.05,
+        this.between(1.55, 5.1),
+        this.between(0.019, 0.112) * (0.8 + 0.17 * size),
+        0.54,
         this.between(-0.72, 0.72),
       )
-      this.wait = this.seconds(0.00042, 0.0074) / (flow * (0.68 + weather.detail * 0.67))
+      this.wait = this.seconds(0.00059, 0.0084) / (flow * (0.68 + weather.detail * 0.67))
     }
     if (--this.flurry <= 0) {
       if (!this.drips) {
-        this.drips = 2 + Math.floor(this.random() * 6)
+        this.drips = 3 + Math.floor(this.random() * 6)
         this.pan = this.between(-0.71, 0.71)
       }
       const radius = this.random()
       this.pool.hit(
-        368 + 825 * radius,
-        this.between(2.1, 4.32),
-        this.between(0.056, 0.147),
-        0.97,
+        382 + 740 * radius,
+        this.between(3.22, 6.74),
+        this.between(0.065, 0.145),
+        0.49,
         this.pan,
       )
-      this.pool.hit(this.between(1550, 3140), 1.12, this.between(0.024, 0.158), 1.21, this.pan)
-      this.flurry = --this.drips ? this.seconds(0.008, 0.046) : this.seconds(0.046, 0.61)
+      this.pool.hit(this.between(1150, 2540), 1.94, this.between(0.031, 0.138), 0.94, this.pan)
+      this.flurry = --this.drips ? this.seconds(0.012, 0.053) : this.seconds(0.079, 0.54)
     }
     const eddy = this.eddy.next(this.noise()) * 10.5
-    const body = this.channel.next(this.rock.next(this.noise())) * (0.43 + 0.29 * this.current)
+    const body = this.channel.next(this.rock.next(this.noise())) * (0.441 + 0.253 * this.current)
     const splash = this.edge.next(this.noise())
     const drops = this.edges.next(this.pool.next(splash))
-    const foam = this.air.next(0.204 * this.foam.next(this.noise()) + 0.09 * splash)
-    const side = this.sideAir.next(this.noise()) * 0.174
-    this.side = flow * (side + this.sideDrops.next(this.pool.side) + eddy * 0.47 * foam)
-    return flow * (body + foam * (0.85 + eddy) + drops)
+    const foam = this.air.next(0.151 * this.foam.next(this.noise()) + 0.073 * splash)
+    const side = this.sideAir.next(this.noise()) * 0.138
+    const echo = this.bank.next(drops + foam)
+    this.side =
+      flow * (side + this.sideDrops.next(this.pool.side) + eddy * 0.47 * foam + 0.36 * this.bank.side)
+    return flow * (body + foam * (0.85 + eddy) + drops + 0.37 * echo)
   }
 }
 
@@ -1270,7 +1273,7 @@ const VOICES = [
 ]
 
 // Per-voice trims account for the different spectra, event densities and stereo widths.
-const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.08, 0.96, 0.187, 0.27, 0.69, 0.82, 0.137, 0.199, 4.35]
+const GAINS = [1.065, 1.13, 1.58, 1.11, 0.85, 1.29, 0.96, 0.187, 0.27, 0.69, 0.82, 0.137, 0.199, 4.35]
 const WEATHER = ['wind', 'intensity', 'movement', 'detail']
 
 function protect(value) {
