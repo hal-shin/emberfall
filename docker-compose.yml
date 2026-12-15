@@ -2,5 +2,7 @@ name: emberfall
 services:
   player:
     build: .
+    # The standalone player has no other services to discover.
+    network_mode: bridge
     ports:
       - "${EMBERFALL_BIND:-127.0.0.1}:${EMBERFALL_PORT:-4187}:80"

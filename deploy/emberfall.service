@@ -1,0 +1,16 @@
+[Unit]
+Description=Emberfall ambience player
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/emberfall
+Environment=EMBERFALL_BIND=0.0.0.0
+EnvironmentFile=-%h/projects/emberfall/.env
+ExecStart=/usr/bin/docker compose up --no-build --abort-on-container-exit --no-color
+ExecStop=/usr/bin/docker compose stop --timeout 10
+TimeoutStopSec=25s
+Restart=always
+RestartSec=15s
+
+[Install]
+WantedBy=default.target
