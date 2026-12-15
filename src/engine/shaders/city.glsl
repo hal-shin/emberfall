@@ -45,8 +45,9 @@ vec3 renderWorld(vec2 uv){
   float cycle=t*(.015+.074*r.w)+r.z*27.;
   float change=smoothstep(.65,.73,value(vec2(cycle,r.x*785.)));
   float lit=smoothstep(.49,.87,max(color.g,color.r))*m.b;
-  color*=1.-lit*.57*change;
-  color+=lit*vec3(.83,.44,.17)*smoothstep(.71,.99,r.y)*change*.66;
+  lit*=1.-range(.634,.698,.009,uv.x)*(1.-smoothstep(.38,.412,uv.y));
+  color*=1.-lit*.31*change;
+  color+=lit*vec3(.83,.44,.17)*smoothstep(.71,.99,r.y)*change*.43;
   float twinkle=sin(r.w*13.+uTime*3.84+.4*uWeather.w);
   color+=vec3(.26,.026,.023)*twinkle*smoothstep(.45,.8,color.r-color.g)*step(p.y,.44);
   if(m.r>.01){

@@ -54,7 +54,11 @@ float turbulence(vec3 p){
   p*=2.11; h+=noise3(p)*.12;
   p*=2.19; return h+noise3(p)*.05;
 }
-vec3 pic(vec2 p){return texture(uImage,p).rgb;}
+// Sampling inside a fragment branch has no reliable implicit derivatives.
+// All paintings share the same linear projection onto the screen.
+vec3 pic(vec2 p) {
+  return textureGrad(uImage,p,vec2(uFrame.x/uSize.x,0.),vec2(0.,-uFrame.y/uSize.y)).rgb;
+}
 vec3 region(vec2 p){return texture(uMask,p).rgb;}
 float speck(vec2 p, float scale, float chance, float age){
   vec2 k=p*scale;

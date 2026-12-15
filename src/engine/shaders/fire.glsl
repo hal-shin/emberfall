@@ -45,7 +45,7 @@ vec3 renderWorld(vec2 uv){
   vec2 extent = vec2(.293,.71);
 #else
   vec2 base = uTall?vec2(.5,.496):vec2(.501,.762);
-  vec2 extent = uTall?vec2(.167,.185):vec2(.145,.456);
+  vec2 extent = uTall?vec2(.149,.185):vec2(.119,.456);
 #endif
   float strength = uPower/.65;
   float t=uTime*.88;
@@ -114,6 +114,8 @@ vec3 renderWorld(vec2 uv){
     float baseShade=smoothstep(.09,.38,p.y*height);
   #else
     float baseShade=smoothstep(.055,.365,p.y*height);
+    behind.y*=mix(.24,1.,baseShade);
+    core.y*=mix(.26,1.,baseShade);
   #endif
   float occult=(1.-occlusion*.99)*smoothstep(-.038,.16,b.y)*mix(.28,1.,baseShade);
   behind.x*=live*occult;
@@ -131,6 +133,10 @@ vec3 renderWorld(vec2 uv){
   vec2 front=sheet(nearP,t*1.19,9.3,1.23);
   float openings=smoothstep(.26,.74,noise3(vec3(nearP.x*4.,nearP.y*.8,t*1.4)));
   front.x *= live*(.084+.86*openings)*(.87-.70*mask.g);
+  #ifndef HEARTH
+    front.y*=mix(.27,1.,baseShade);
+    front.x*=mix(.68,1.,baseShade);
+  #endif
   color=burn(color,front,1.23);
   // Fine tongues from separate pockets of fuel flicker across the split wood.
   float seam = abs(b.x)-.50+(value(vec2(t*.75,13.))-.5)*.37;
