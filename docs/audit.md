@@ -1,10 +1,27 @@
 # Emberfall release audit
 
-Tested on December 16, 2026 UTC. The release was `470101e`. The baseline was `996006d`.
+Tested on December 16, 2026 UTC. The public release was `51b1a04`. The home server ran `470101e` and the original baseline was `996006d`.
 
-The home deployment is reachable on the local network. Search engines and agents outside that network cannot crawl it. Public indexing and search placement remain untested.
+## Public HTTPS release
 
-## Load speed and discovery
+[Emberfall](https://emberfall.overseed.ai/) scored **100 in all five Lighthouse categories** in 30 public runs. Each of the 15 pages was tested once with the mobile profile and once with the desktop profile. Every run had zero layout shift. The [individual results](lighthouse.csv) use `public` in the server column.
+
+| Public player | Performance | Accessibility | Best Practices | SEO | Agentic Browsing | LCP | Blocking time | Transfer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mobile | 100 | 100 | 100 | 100 | 100 | 1.08 s | 17 ms | 538 KiB |
+| Desktop | 100 | 100 | 100 | 100 | 100 | 0.31 s | 0 ms | 677 KiB |
+
+Across all public pages the largest contentful paint (LCP) ranged from 1.06 to 1.88 s on mobile and 0.29 to 0.41 s on desktop. These lab measurements cover the loading image. The separate home network timings below show when the scene starts moving.
+
+- A server outside the home network retrieved the player, two scenes, About, the sitemap and the machine-readable resources over HTTPS. Its player HTML matched the build by SHA-256. All 15 HTTP pages redirected to their matching HTTPS addresses. All 29 alternate page URLs preserved query strings.
+- Cloudflare initially inserted an analytics script that the player blocked. The HTML cache policy now prevents injection. Browser requests for all 15 canonical pages returned the original HTML. The 100,219,239-byte public download matched the home file. The existing home container stayed up and all 345 home files matched a fresh build for that origin.
+- All 35 live Playwright checks passed across Chrome, Firefox and WebKit. Each engine started silent, played audio through an AudioWorklet, paused and resumed. Each downloaded the complete offline player, started it with networking disabled, played sound and changed scenes.
+- The public site passed 46 interactive axe scans with zero definite violations or page errors. All 568 text areas that needed contrast review passed the follow-up measurements. The lowest measured ratio was 6.996 to 1. These checks used desktop, 320 px and reduced-motion profiles.
+- The public [crawler policy](https://emberfall.overseed.ai/robots.txt) includes Cloudflare’s model-training restrictions and the app’s original sitemap and download rules. The effective rules allow Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, Claude-SearchBot and Claude-User on each page, its Markdown guide and the discovery resources.
+
+Public indexing and recommendations remain unverified. A test request identifying itself as PerplexityBot received HTTP 403 from Cloudflare. That request did not come from the actual crawler. The audit measures technical accessibility and cannot establish how every service handles the site.
+
+## Home network load speed and discovery
 
 The mobile player transferred **513 KiB** on a fresh load, down 56% from 1,169 KiB. Largest contentful paint (LCP) went from 3.77 s to **0.81 s**. The mobile performance score increased from 89 to 100, SEO from 92 to 100 and Agentic Browsing from 50 to 100.
 
@@ -23,7 +40,7 @@ All 15 pages scored **100 for performance, accessibility, SEO and Agentic Browsi
 
 The first round of scene tests exposed unnecessary thumbnail downloads when a link opened near the end of the gallery. After the fix, mobile LCP fell from 2.52 s to 1.13 s on Stardust and from 2.05 s to 1.35 s on First Snow. Each pair compares single runs on the same host.
 
-The [Lighthouse data](lighthouse.csv) includes four baseline runs, 42 runs before the gallery fix (`5ad2603`), 42 release runs on the home server and six release runs on localhost.
+The [Lighthouse data](lighthouse.csv) includes four baseline runs, 42 runs before the gallery fix (`5ad2603`), 42 release runs on the home server, six release runs on localhost and 30 public HTTPS runs.
 
 The home server uses plain HTTP. The two Best Practices deductions were for HTTPS and HTTP redirection. On localhost, the same build scored 100 for Best Practices across the six mobile and desktop checks on the player, About and Corner Café. Browsers treat [loopback addresses as trustworthy](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts). Only the home-server scores describe the deployed address.
 
