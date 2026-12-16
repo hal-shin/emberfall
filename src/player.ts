@@ -147,7 +147,7 @@ export function mountPlayer() {
       const id = ++run
       if (state.mode === 'playing') {
         void audio
-          .start()
+          .start(() => run !== id || disposed)
           .then(() => {
             if (run !== id || disposed) return
             const current = get()

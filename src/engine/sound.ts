@@ -76,11 +76,26 @@ export class Sound {
     this.queue = new BufferedPlayback(ctx, master, voices, this.onError)
   }
 
-  async start() {
+  async start(cancelled: () => boolean) {
     clearTimeout(this.stopping)
+    // Cold device discovery can block Chromium's main thread for >200 ms.
+    // Let it paint the transport first. Keep resume synchronous with the
+    // gesture on engines that require it, and never wait on a hidden frame.
+    if (!this.context && 'chrome' in window && navigator.userActivation?.isActive && !document.hidden) {
+      await new Promise<void>((resolve) => {
+        const frame = requestAnimationFrame(() => {
+          clearTimeout(deadline)
+          setTimeout(resolve, 0)
+        })
+        const deadline = setTimeout(() => {
+          cancelAnimationFrame(frame)
+          resolve()
+        }, 64)
+      })
+      if (cancelled()) return
+    }
     if (!this.context) this.context = new AudioContext({ latencyHint: 'playback' })
     const ctx = this.context
-    // resume() must be made inside the initiating touch/click.
     const resumed = ctx.resume()
     this.loading ??= this.prepare(ctx)
     await Promise.all([this.loading, resumed])

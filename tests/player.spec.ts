@@ -143,6 +143,22 @@ test('live silent preview, audio through the output graph, pause and resume', as
   await audible(page)
 })
 
+test('an immediate pause cancels a pending first start, then playback still works', async ({ page }) => {
+  await open(page)
+  // Issue both actions within the same frame, before a cold audio device
+  // can finish opening. No later completion may undo the second action.
+  await page.locator('.play').evaluate((el: HTMLButtonElement) => {
+    el.click()
+    el.click()
+  })
+  await expect(button(page, 'Play with sound')).toBeVisible()
+  await page.waitForTimeout(750)
+  expect(await rms(page)).toBe(0)
+  expect(await page.evaluate(() => window.meter?.context.state)).not.toBe('running')
+  await button(page, 'Play with sound').click()
+  await audible(page)
+})
+
 test('compose, save, restore, rename and delete an independent mix', async ({ page }) => {
   await open(page)
   await button(page, 'Sound mixer').click()
