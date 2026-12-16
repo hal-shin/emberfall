@@ -5,7 +5,15 @@
   Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'
   Strict-Transport-Security: max-age=31536000
 
+# Keep HTML intact. The zone's automatic beacon and email rewriting would
+# change the server-rendered markup and violate the player's script policy.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
 /about
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/scenes/*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
 
 /assets/*

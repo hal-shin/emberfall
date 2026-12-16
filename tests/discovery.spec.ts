@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import robotsParser from 'robots-parser'
 import { scenes, sounds, styles } from '../src/catalog.ts'
 import { markdownPath, pageIds, pagePath, pageDetails } from '../src/pages.ts'
 import { parseMixHash } from '../src/links.ts'
@@ -23,7 +24,30 @@ test('search and agent resources agree with the player and use real HTTP status 
   const robots = await (await get('/robots.txt')).text()
   expect(robots).toContain('Sitemap: ' + origin + '/sitemap.xml')
   expect(robots).not.toContain('<html')
-  expect(robots).not.toMatch(/Disallow:\s*\/$/m)
+  // A host can add rules for named training crawlers. Check the effective
+  // permissions for search and retrieval rather than unrelated bot groups.
+  const policy = robotsParser(origin + '/robots.txt', robots)
+  expect(policy.isDisallowed(origin + '/Emberfall.html', '*')).toBe(true)
+  const resources = [
+    ...pageIds.flatMap((id) => [pagePath(id), markdownPath(id)]),
+    '/llms.txt',
+    '/catalog.json',
+    '/.well-known/ard.json',
+    '/sitemap.xml',
+  ]
+  for (const agent of [
+    '*',
+    'Googlebot',
+    'bingbot',
+    'OAI-SearchBot',
+    'ChatGPT-User',
+    'Claude-SearchBot',
+    'Claude-User',
+  ]) {
+    for (const path of resources) {
+      expect(policy.isAllowed(origin + path, agent), agent + ' ' + path).toBe(true)
+    }
+  }
   const map = await (await get('/sitemap.xml')).text()
   const list = Array.from(map.matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1])
   expect(list).toEqual(pageIds.map((id) => origin + pagePath(id)))
