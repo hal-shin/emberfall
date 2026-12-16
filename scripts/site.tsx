@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import App from '../src/App.tsx'
-import { usePlayer, defaults, maxLayers } from '../src/state.ts'
+import { usePlayer } from '../src/state.ts'
 import { scenes, sounds, styles, sceneById, poster, hasPortrait } from '../src/catalog.ts'
 import {
   markdownPath,
@@ -18,7 +18,7 @@ import {
   summary,
   type PageId,
 } from '../src/pages.ts'
-import { mixHash } from '../src/links.ts'
+import { playback as info, publicCatalog } from '../src/agents.ts'
 
 const base = new URL(process.env.EMBERFALL_ORIGIN || 'http://localhost:4187')
 if (!['http:', 'https:'].includes(base.protocol) || base.href !== base.origin + '/')
@@ -131,10 +131,6 @@ function ReadingView({ id }: { id: PageId }) {
   )
 }
 
-const info =
-  'Press Play with sound to listen. Mix up to ' +
-  maxLayers +
-  ' layers in Sounds. Use the visual style menu to change the artwork and brightness. Sleep timer fades the scene to black and silence.'
 const credit = 'Created by [Hal Shin](https://halshin.com/) at [Overseed AI](https://overseed.ai/).'
 const sceneIndex = scenes
   .map((s) => '- [' + s.name + '](' + pageURL(s.id) + ') — ' + sceneSounds(s.id).join(', '))
@@ -159,7 +155,12 @@ const guide =
   pageURL('about') +
   ')\n- [Scene and sound catalog](' +
   origin +
-  '/catalog.json)'
+  '/catalog.json)' +
+  '\n\n## Links for agents\n\nEach catalog entry includes a scene link and a default mix link. Open either silently. The listener chooses when to start sound. Where WebMCP is available, list_emberfall_scenes returns this catalog and create_emberfall_mix_link builds a custom URL. Neither tool accesses saved mixes.' +
+  '\n\nFor a custom URL, append #scene/style/strength-brightness/layers to the scene URL. Use the IDs from the catalog. Strength and layer levels are whole percentages from 0 to 100. Brightness ranges from 15 to 100. Separate up to six distinct sound IDs with dots, each followed by its level, or use silent. For example, [rain on glass with occasional cups](' +
+  origin +
+  pagePath('cafe') +
+  '#cafe/wood/65-100/window40.cups10).'
 function markdown(id: PageId) {
   if (id === 'home') return guide
   if (id === 'about')
@@ -223,30 +224,7 @@ for (const id of pageIds) {
   write(markdownPath(id), markdown(id))
 }
 
-const catalog = {
-  name: 'Emberfall',
-  url: origin + '/',
-  description: summary,
-  about: pageURL('about'),
-  creator: { name: 'Hal Shin', url: 'https://halshin.com/' },
-  publisher: { name: 'Overseed AI', url: 'https://overseed.ai/' },
-  playback: info,
-  maxLayers,
-  styles,
-  sounds,
-  scenes: scenes.map((s) => ({
-    id: s.id,
-    name: s.name,
-    url: pageURL(s.id),
-    markdown: origin + markdownPath(s.id),
-    description: pageDetails(s.id, origin).description,
-    image: origin + poster(s.id, 'natural'),
-    action: s.hint,
-    control: s.effect,
-    layers: defaults(s.id).layers,
-    defaultMixURL: pageURL(s.id) + mixHash({ scene: s.id, style: 'natural', recipe: defaults(s.id) }),
-  })),
-}
+const catalog = publicCatalog(origin)
 write('/catalog.json', JSON.stringify(catalog, null, 2))
 write(
   '/.well-known/ard.json',

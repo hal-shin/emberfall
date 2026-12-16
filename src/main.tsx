@@ -5,6 +5,8 @@ import './ui/player.css'
 import './ui/panels.css'
 import App from './App.tsx'
 import { openLocation } from './links.ts'
+import { registerTools } from './agents.ts'
+import { portable } from './assets.ts'
 import { readSettings, set } from './state.ts'
 
 set({ ...readSettings(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches })
@@ -13,3 +15,5 @@ openLocation()
 const root = document.getElementById('root')!
 if (root.dataset.page) hydrateRoot(root, <App />)
 else createRoot(root).render(<App />)
+
+if (!portable && window.isSecureContext) void registerTools(document, location.origin)

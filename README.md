@@ -151,6 +151,8 @@ The build renders the home page, About and all 13 scene pages to HTML. A browser
 
 The generated `/robots.txt` points to `/sitemap.xml`. Each document links to its Markdown version, `/llms.txt`, `/catalog.json` and `/.well-known/ard.json`. The catalog lists scene IDs, art styles, sounds, default layers and playable URLs. Use the scene URL to respect the listener's settings, or the default mix URL for a specific starting mix. Neither starts audio automatically.
 
+On secure browsers with WebMCP support, `list_emberfall_scenes` returns the catalog and `create_emberfall_mix_link` returns a URL for a scene, style and up to six unique sound layers. Specify per-layer volume as an integer percentage. Omit the layer list for scene defaults, or pass an empty array for silence. The tools use no saved settings and cannot start playback. The Markdown guide also documents the URL format for agents without browser tools.
+
 For a Linux host with user services, the [included unit](deploy/emberfall.service) expects this checkout at `~/projects/emberfall` and binds to the network. It runs Compose in the foreground and restarts it after a failure.
 
 ```sh
