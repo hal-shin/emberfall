@@ -1226,6 +1226,10 @@ test('About opens directly, credits Hal Shin and Overseed AI and keeps the photo
   await page.goto(file ? url + '#about' : '/about', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'About Emberfall' })).toBeVisible()
   await expect(page).toHaveTitle('About Emberfall · Hal Shin & Overseed AI')
+  await expect(page.locator('.about-story p').first()).toHaveText(
+    'A collection of living paintings that never play the same way twice.',
+  )
+  await expect(page.locator('.about-story')).toContainText('generative digital art')
   await expect(page.locator('.about-story')).toContainText(/neural network.*32,768.*on your device/i)
   await expect(page.locator('.about-story')).toContainText(/Tokyo Rain.*patter/)
   await expect(page.locator('.controls')).toHaveAttribute('inert', '')

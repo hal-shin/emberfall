@@ -69,9 +69,10 @@ export const summary =
   scenes.length +
   ' scenes with light, weather and audio generated live on your device.'
 export const story = [
-  'Emberfall began with a fireplace that could burn all night without looping.',
-  'A small neural network trained on 32,768 simulations runs on your device. It turns random numbers into patterns that guide motion and sound.',
-  'In Tokyo Rain, a gust tilts the raindrops. As the shower builds, the streaks brighten and the patter quickens.',
+  'A collection of living paintings that never play the same way twice.',
+  'This experiment in generative digital art began with a fireplace.',
+  'In Tokyo Rain, the streaks brighten and the patter quickens as a shower builds.',
+  'A neural network trained on 32,768 simulations uses randomness to guide motion and sound on your device.',
 ]
 
 export function pageDetails(id: PageId, origin: string) {
@@ -84,7 +85,7 @@ export function pageDetails(id: PageId, origin: string) {
         : 'Emberfall · Live ambient sounds and scenes'
   const description =
     id === 'about'
-      ? 'Meet Hal Shin, creator of Emberfall at Overseed AI. Learn how the scenes work, find his links and download Emberfall for offline listening.'
+      ? 'Emberfall is a collection of living paintings by Hal Shin at Overseed AI. Discover how this generative digital art takes shape on your device.'
       : scene
         ? listeningNotes[scene.id]
         : summary
