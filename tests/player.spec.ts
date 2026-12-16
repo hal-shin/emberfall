@@ -152,9 +152,10 @@ test('an immediate pause cancels a pending first start, then playback still work
     el.click()
   })
   await expect(button(page, 'Play with sound')).toBeVisible()
+  // Check past both the first-paint deadline and the normal fade timer.
   await page.waitForTimeout(750)
+  expect(await page.evaluate(() => window.meter?.context.state ?? 'closed')).toBe('closed')
   expect(await rms(page)).toBe(0)
-  expect(await page.evaluate(() => window.meter?.context.state)).not.toBe('running')
   await button(page, 'Play with sound').click()
   await audible(page)
 })

@@ -66,6 +66,7 @@ export class Sound {
         this.source = processor
         return
       } catch {
+        if (ctx !== this.context) return
         // Some devices expose worklets but cannot load their module.
       }
     }
@@ -155,6 +156,13 @@ export class Sound {
   pause() {
     if (!this.context || !this.transport) return
     const ctx = this.context
+    // A pending resume can finish after the usual fade timer, leaving a
+    // silent graph running. There is nothing to fade before the device and
+    // source are ready, so cancel that startup completely.
+    if (ctx.state !== 'running' || (!this.source && !this.queue)) {
+      this.dispose()
+      return
+    }
     this.transport.gain.setTargetAtTime(0, ctx.currentTime, 0.075)
     clearTimeout(this.stopping)
     this.stopping = setTimeout(() => {
