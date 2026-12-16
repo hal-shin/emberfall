@@ -18,6 +18,7 @@
     "test:e2e": "playwright test",
     "format": "prettier --write src tests scripts *.config.ts",
     "audit:site": "node scripts/audit.mjs",
+    "audit:startup": "node scripts/startup.mjs",
     "audit:accessibility": "node scripts/accessibility.mjs",
     "audit:contrast": "node scripts/contrast.mjs"
   },
