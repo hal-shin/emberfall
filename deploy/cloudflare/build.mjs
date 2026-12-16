@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, createReadStream, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { build } from "esbuild"
+import { readdirSync, readFileSync, copyFileSync, createReadStream, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from './wrangler.json' with { type: 'json' }
@@ -41,3 +42,20 @@ for await (const chunk of createReadStream(file, { highWaterMark: 20 * 1024 * 10
 unlinkSync(file)
 writeFileSync(join(root, '.work/cloudflare/download.json'), JSON.stringify({ size, parts }))
 console.log('Ready for ' + origin + ' with ' + parts.length + ' offline download parts.')
+
+// Instrument only hosted pages. Leave the portable file and LAN player alone.
+await build({
+  entryPoints: [fileURLToPath(new URL('demo.js', import.meta.url))],
+  bundle: true,
+  minify: true,
+  legalComments: 'inline',
+  define: { DEMO_HOST: JSON.stringify(new URL(origin).hostname) },
+  outfile: join(assets, 'demo-analytics.js'),
+})
+for (const file of readdirSync(assets, { recursive: true })) {
+  if (!file.endsWith('.html') || file === '404.html') continue
+  const path = join(assets, file)
+  const html = readFileSync(path, 'utf8')
+  if (!html.includes('</head>')) throw new Error('Missing head in ' + file)
+  writeFileSync(path, html.replace('</head>', '<script defer src="/demo-analytics.js"></script></head>'))
+}
