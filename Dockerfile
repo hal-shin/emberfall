@@ -7,6 +7,10 @@ COPY . .
 ARG EMBERFALL_ORIGIN
 RUN pnpm build
 
+# Export the same static build for the public host, without the build tools.
+FROM scratch AS site
+COPY --from=build /app/.work/dist/ /
+
 FROM nginx:1.28-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/.work/dist /usr/share/nginx/html

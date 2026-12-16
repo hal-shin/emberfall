@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "emberfall",
+  "main": "./worker.js",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "emberfall.overseed.ai", "custom_domain": true }],
+  "assets": {
+    "directory": "../../.work/cloudflare/assets",
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/Emberfall.html", "/_offline/*"]
+  }
+}
