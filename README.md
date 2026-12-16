@@ -10,7 +10,7 @@ A full-screen ambience player for a TV, a second monitor, or a quiet corner of y
 
 Open [Emberfall](https://emberfall.overseed.ai/). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
 
-In the grid trial, scroll down or choose **Browse scenes** to see all the other scenes in your current art style. Use the palette to change styles, or the hearts to save favorites without interrupting playback. Select a scene to return to the player, or use the up arrow or **Esc** to keep the current scene. The filmstrip still scrolls sideways.
+Scroll down or choose **[Browse scenes](https://emberfall.overseed.ai/#scenes)** to see the other scenes in your current art style. Use the palette to change styles or the hearts to save favorites without interrupting playback. Select a scene to return to the player, or use the up arrow beside the current scene or **Esc** to keep listening to it. The filmstrip still scrolls sideways.
 
 Select the **Emberfall** wordmark to open [About Emberfall](https://emberfall.overseed.ai/about). The current scene keeps playing while you browse Hal’s links. **Back to player** or **Esc** returns to the same mix. Press **?** for the player guide.
 
