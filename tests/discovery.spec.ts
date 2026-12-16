@@ -146,3 +146,42 @@ test('a cold phone load fetches one backdrop and only nearby tiles, with no audi
   await page.getByRole('link', { name: 'Stardust', exact: true }).focus()
   await expect(page.locator('[data-scene=galaxy] img')).toBeVisible()
 })
+
+test('a direct link loads the visible strip before the player script, without a jump', async ({
+  page,
+}) => {
+  const script = '**/assets/*.js'
+  await page.route(script, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  const requested = new Set<string>()
+  page.on('request', (req) => {
+    const tile = new URL(req.url()).pathname.match(/^\/optimized\/(.+)-tile\.webp$/)
+    if (tile) requested.add(tile[1])
+  })
+  const current = page.getByRole('link', { name: 'Stardust', exact: true })
+  const position = () => current.evaluate((el) => el.getBoundingClientRect().x)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/scenes/stardust')
+  await expect(current).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.stage canvas')).toHaveCount(0)
+  expect([...requested].sort()).toEqual(['galaxy', 'jellies', 'snow'])
+  const start = await position()
+  await page.unroute(script)
+  await page.reload()
+  await expect(page.locator('.stage')).toHaveAttribute('data-scene', 'galaxy')
+  await expect(page.locator('.reel')).toHaveAttribute('data-ready', '')
+  expect(Math.abs((await position()) - start)).toBeLessThan(2)
+  expect(requested.has('alpine')).toBe(false)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route(script, (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto('/scenes/corner-cafe')
+  const visible = await page.locator('.tile img').evaluateAll((images) =>
+    images
+      .filter((el) => {
+        const rect = el.getBoundingClientRect()
+        return rect.left < innerWidth && rect.right > 0
+      })
+      .map((el) => (el as HTMLImageElement).currentSrc),
+  )
+  expect(visible.length).toBeGreaterThan(6)
+  for (const src of visible) expect(src).toMatch(/^https?:/)
+})

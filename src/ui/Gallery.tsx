@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart } from 'lucide-react'
 import { compactTile, scenes, thumbnail } from '../catalog.ts'
 import { activate, audio } from '../player.ts'
@@ -37,6 +37,20 @@ function LevelMeter() {
   )
 }
 
+// The HTML arrives before IntersectionObserver can measure the reel. Select
+// an initial strip around the linked scene, with extra artwork on wide screens.
+function initialWidth(index: number, selected: number) {
+  const within = (count: number) => {
+    const start = Math.max(0, Math.min(selected - Math.floor(count / 2), scenes.length - count))
+    return index >= start && index < start + count
+  }
+  if (within(3)) return 0
+  if (within(5)) return 420
+  if (within(7)) return 560
+  if (within(9)) return 840
+  return 2300
+}
+
 export function Gallery() {
   const state = usePlayer()
   const { scene, style, favorites, mode, muted, volume, hidden } = state
@@ -53,10 +67,9 @@ export function Gallery() {
   const drag = useRef<{ x: number; left: number; pointer: number; scale: number } | null>(null)
   const moved = useRef(false)
   const [left, setLeft] = useState(false)
-  const [right, setRight] = useState(true)
-  const [near, setNear] = useState<Set<string>>(
-    () => new Set([scene, ...scenes.slice(0, 3).map((s) => s.id)]),
-  )
+  const [right, setRight] = useState(false)
+  const [near, setNear] = useState<Set<string> | null>(null)
+  const selectedIndex = scenes.findIndex((s) => s.id === scene)
   const behavior = () => (state.reduced || motionPaused(state) ? 'instant' : 'smooth')
 
   function revealScene(motion: ScrollBehavior) {
@@ -72,8 +85,12 @@ export function Gallery() {
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = row.current!
+    // Release the initial CSS snap and position the strip before observing
+    // visible tiles. Subsequent swipes and scene changes can scroll freely.
+    el.dataset.ready = ''
+    revealScene('instant')
     // Native lazy loading fetches most of this horizontal strip on phones.
     // Keep one tile ahead of a swipe and let offscreen styles stay unloaded.
     const tiles = new IntersectionObserver(
@@ -163,8 +180,9 @@ export function Gallery() {
           drag.current = null
         }}
       >
-        {scenes.map((s) => {
+        {scenes.map((s, index) => {
           const active = s.id === scene
+          const minWidth = near === null ? initialWidth(index, selectedIndex) : 0
           return (
             <a
               href={sceneHref(s.id)}
@@ -184,8 +202,14 @@ export function Gallery() {
               }}
             >
               <span className="tile-picture">
-                {state.panel !== 'about' && (active || near.has(s.id)) && (
+                {state.panel !== 'about' && (active || !near || near.has(s.id)) && (
                   <picture>
+                    {minWidth > 0 && (
+                      <source
+                        media={'(width < ' + minWidth + 'px)'}
+                        srcSet="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E"
+                      />
+                    )}
                     <source
                       media="(max-width: 760px), (max-width: 1920px) and (max-resolution: 1.5dppx)"
                       srcSet={compactTile(s.id, style)}

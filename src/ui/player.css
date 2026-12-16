@@ -483,6 +483,12 @@ h1 {
 .reel::-webkit-scrollbar {
   display: none;
 }
+.reel:not([data-ready]) {
+  scroll-snap-type: x mandatory;
+}
+.reel:not([data-ready]) .tile[aria-current] {
+  scroll-snap-align: center;
+}
 .tile {
   text-decoration: none;
   flex: none;
