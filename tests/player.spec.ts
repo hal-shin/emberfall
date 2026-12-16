@@ -236,6 +236,34 @@ test('sleep ends in darkness and silence, first tap only wakes the scene', async
   await audible(page)
 })
 
+test('the gallery rests the canvas while audio and the sleep timer continue', async ({ page }) => {
+  await open(page)
+  await button(page, 'Sleep timer').click()
+  await page.getByLabel('Custom minutes').fill('1')
+  await button(page, 'Start').click()
+  await audible(page)
+  await button(page, 'Browse scenes').click()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(page.viewportSize()!.height)
+  await expect(page.locator('.scene-card').first()).toBeInViewport()
+  await audible(page)
+  const resting = await frame(page)
+  await page.waitForTimeout(375)
+  expect(await frame(page)).toEqual(resting)
+  await page.keyboard.press('Escape')
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+  await expect.poll(async () => (await frame(page)).hash).not.toBe(resting.hash)
+  await button(page, 'Browse scenes').click()
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(page.viewportSize()!.height)
+  await page.evaluate(() => (window.offset += 61000))
+  await expect(page.locator('.player')).toHaveClass(/asleep/)
+  await expect(page.locator('.scene-browser')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+  await expect.poll(() => rms(page)).toBe(0)
+  await page.mouse.click(100, 250)
+  await expect(button(page, 'Play with sound')).toBeInViewport()
+  await expect(page.locator('.scene-browser')).not.toBeInViewport()
+})
+
 test('keyboard access, auto-hide, focus and recovery', async ({ page }) => {
   await open(page)
   await page.keyboard.press('Space')
@@ -817,6 +845,7 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
   }
   for (const name of [
     '',
+    'Browse scenes',
     'Sound mixer',
     'Add sound',
     'Visual style',
@@ -829,6 +858,8 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
     if (name === 'About') await aboutLink(page).click()
     else if (name === 'Player guide') await page.keyboard.press('?')
     else if (name) await button(page, name).click()
+    if (name === 'Browse scenes')
+      await expect(page.locator('.scene-card').first()).toBeInViewport({ ratio: 0.99 })
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa', 'best-practice'])
       .analyze()
@@ -838,7 +869,10 @@ test('accessibility scan of the player and every panel', async ({ page, browserN
         name || 'Default player',
       )
       .toEqual([])
-    if (name === 'About') await button(page, 'Back to player').click()
+    if (name === 'Browse scenes') {
+      await page.keyboard.press('Escape')
+      await expect.poll(() => page.evaluate(() => scrollY)).toBe(0)
+    } else if (name === 'About') await button(page, 'Back to player').click()
     else if (name) await closePanel(page)
   }
 })

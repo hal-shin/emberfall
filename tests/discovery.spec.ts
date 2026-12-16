@@ -131,7 +131,7 @@ test('a direct scene opens silently, updates metadata on selection and survives 
     'aria-current',
     'true',
   )
-  await page.getByRole('link', { name: 'Tokyo Rain' }).click()
+  await page.getByRole('link', { name: 'Tokyo Rain', exact: true }).click()
   await expect(page.locator('.stage')).toHaveAttribute('data-scene', 'tokyo')
   await expect(page).toHaveURL(/\/scenes\/tokyo-rain$/)
   await expect(page).toHaveTitle(/^Tokyo Rain/)

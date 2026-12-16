@@ -177,10 +177,10 @@ export function mountPlayer() {
   })
 
   function tick() {
-    const { timer, mode, panel } = get()
+    const { timer, mode, panel, browsing } = get()
     if (timer && timer.end <= Date.now()) {
       set({ mode: 'asleep', timer: null, panel: null, hidden: true, message: '' })
-    } else if (mode === 'playing' && !panel && Date.now() >= rotateAt) {
+    } else if (mode === 'playing' && !panel && !browsing && Date.now() >= rotateAt) {
       step(1)
     }
   }

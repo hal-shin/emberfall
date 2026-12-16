@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import {
   AudioLines,
+  ChevronDown,
   ChevronUp,
   EyeOff,
   Heart,
@@ -25,7 +26,8 @@ import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './pla
 import { listeningLayers, motionPaused, toggleFavorite, usePlayer } from './state.ts'
 import { About } from './ui/About.tsx'
 import { Gallery } from './ui/Gallery.tsx'
-import { hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
+import { browseScenes, hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
+import { SceneBrowser } from './ui/SceneBrowser.tsx'
 import { PanelView } from './ui/Panels.tsx'
 import { Fader, IconButton, MotionButton, MuteButton, Remaining } from './ui/primitives.tsx'
 
@@ -232,35 +234,47 @@ function SceneTools() {
 export default function App() {
   const frozen = usePlayer(motionPaused)
   const { mode, hidden, panel, message, muted, volume } = usePlayer()
+  const canBrowse = !panel && mode !== 'asleep'
   useEffect(mountPlayer, [])
   useEffect(mountInteraction, [])
   return (
-    <main
-      data-still={frozen}
-      data-silent={mode !== 'playing' || muted || !volume}
-      className={'player' + (hidden ? ' clear' : '') + (mode === 'asleep' ? ' asleep' : '')}
-      onDoubleClick={(event) => {
-        if (event.target instanceof Element && event.target.matches('.stage, .stage canvas'))
-          toggleFullscreen()
-      }}
-    >
-      <Stage />
-      <div className="controls" inert={hidden || !!panel}>
-        <div className="shade" />
-        <Header />
-        <footer data-sheet-open={!!panel}>
-          <div className="control-row">
-            <Title />
-            <Transport />
-            <SceneTools />
-          </div>
-          <Gallery />
-        </footer>
+    <main className="experience">
+      <div
+        data-still={frozen}
+        data-silent={mode !== 'playing' || muted || !volume}
+        className={'player' + (hidden ? ' clear' : '') + (mode === 'asleep' ? ' asleep' : '')}
+        onDoubleClick={(event) => {
+          if (event.target instanceof Element && event.target.matches('.stage, .stage canvas'))
+            toggleFullscreen()
+        }}
+      >
+        <Stage />
+        <div className="controls" inert={hidden || !!panel}>
+          <div className="shade" />
+          <Header />
+          <footer data-sheet-open={!!panel}>
+            <div className="control-row">
+              <Title />
+              <Transport />
+              <SceneTools />
+            </div>
+            <Gallery />
+            <button
+              className="browse-scenes"
+              aria-controls={canBrowse ? 'scenes' : undefined}
+              onClick={browseScenes}
+              title="Browse scenes"
+            >
+              Browse scenes <ChevronDown size={17} />
+            </button>
+          </footer>
+        </div>
+        {panel === 'about' ? <About /> : panel && <PanelView panel={panel} key={panel} />}
+        <div className="toast-slot" role="status">
+          {message && <div className="toast">{message}</div>}
+        </div>
       </div>
-      {panel === 'about' ? <About /> : panel && <PanelView panel={panel} key={panel} />}
-      <div className="toast-slot" role="status">
-        {message && <div className="toast">{message}</div>}
-      </div>
+      {canBrowse && <SceneBrowser />}
     </main>
   )
 }

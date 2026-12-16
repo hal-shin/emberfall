@@ -478,7 +478,7 @@ h1 {
   padding: 10px var(--right) var(--bottom) var(--left);
   margin-top: -10px;
   scrollbar-width: none;
-  touch-action: pan-x pinch-zoom;
+  touch-action: pan-x pan-y pinch-zoom;
 }
 .reel::-webkit-scrollbar {
   display: none;

@@ -62,6 +62,7 @@ export function mountScreen(stage: HTMLElement) {
   let currentArt: HTMLImageElement | null = null
   let software = false
   let disposed = false
+  let onscreen = true
   let serial = 0
   let selection = ''
   let raf = 0
@@ -181,7 +182,7 @@ export function mountScreen(stage: HTMLElement) {
         current?.scene.id === scene && current.tall === tall
           ? current
           : new Motion(sceneById(scene), tall)
-      if (current && !motionPaused(get()) && !reduced.matches) beginFade()
+      if (current && onscreen && !motionPaused(get()) && !reduced.matches) beginFade()
       try {
         painter.switchTo(motion, image, nextStyle)
       } catch (error) {
@@ -216,11 +217,13 @@ export function mountScreen(stage: HTMLElement) {
   }
 
   function requestFrame() {
-    if (!disposed && !raf && current && !document.hidden) raf = requestAnimationFrame(render)
+    if (!disposed && !raf && current && !document.hidden && onscreen) raf = requestAnimationFrame(render)
   }
 
   function draw(now: number, force = false) {
-    if (!current || document.hidden) return
+    // A style change can reset the canvas size while browsing. Paint its
+    // first frame so that scrolling back never reveals an empty canvas.
+    if (!current || document.hidden || (!onscreen && !force)) return
     const state = get()
     const playing = !motionPaused(state)
     if (state.mode === 'asleep') return
@@ -302,6 +305,18 @@ export function mountScreen(stage: HTMLElement) {
     current.interact(x, current.tall ? (portraitY ?? y) : y)
   }
 
+  // Direct manipulation starts as a possible tap. A pan or pinch sends
+  // pointercancel, so swiping down to browse never stirs the fire.
+  let pendingTap: number | null = null
+  function press(e: PointerEvent) {
+    if (e.pointerType === 'mouse') return touch(e)
+    pendingTap = e.isPrimary && canInteract() ? e.pointerId : null
+  }
+  function release(e: PointerEvent) {
+    if (pendingTap !== e.pointerId) return
+    pendingTap = null
+    if (e.type === 'pointerup') touch(e)
+  }
   function touch(e: PointerEvent) {
     if (!current || !canInteract() || !e.isPrimary || e.button !== 0) return
     const bounds = stage.getBoundingClientRect()
@@ -359,7 +374,7 @@ export function mountScreen(stage: HTMLElement) {
   }
   reduced.addEventListener('change', motionPreference)
   function visibility() {
-    if (document.hidden) {
+    if (document.hidden || !onscreen) {
       cancelAnimationFrame(raf)
       raf = 0
     } else {
@@ -368,6 +383,18 @@ export function mountScreen(stage: HTMLElement) {
       requestFrame()
     }
   }
+  // The grid can cover the whole viewport. Let the audio/weather clock
+  // keep going there without spending GPU time on invisible frames.
+  const viewport = new IntersectionObserver(
+    ([entry]) => {
+      const visible = entry.intersectionRatio >= 0.001
+      if (onscreen === visible) return
+      onscreen = visible
+      visibility()
+    },
+    { threshold: 0.001 },
+  )
+  viewport.observe(stage)
   const background = setInterval(() => {
     const state = get()
     if (
@@ -379,13 +406,16 @@ export function mountScreen(stage: HTMLElement) {
       dirty = true
       requestFrame()
     }
-    if ((!document.hidden && !motionPaused(state)) || state.mode !== 'playing' || !current) return
+    if ((onscreen && !document.hidden && !motionPaused(state)) || state.mode !== 'playing' || !current)
+      return
     // Keep generating the weather for audio with the canvas at rest.
     current.advance(0, 0.9)
     audio.weather(current.weather)
   }, 900)
   window.addEventListener('emberfall-effect', effect)
-  stage.addEventListener('pointerdown', touch)
+  stage.addEventListener('pointerdown', press)
+  stage.addEventListener('pointerup', release)
+  stage.addEventListener('pointercancel', release)
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pagehide', pageHide)
   window.addEventListener('pageshow', pageShow)
@@ -394,12 +424,15 @@ export function mountScreen(stage: HTMLElement) {
     unsubscribe()
     reduced.removeEventListener('change', motionPreference)
     observer.disconnect()
+    viewport.disconnect()
     window.removeEventListener('resize', layout)
     clearInterval(background)
     cancelAnimationFrame(raf)
     transition?.cancel()
     window.removeEventListener('emberfall-effect', effect)
-    stage.removeEventListener('pointerdown', touch)
+    stage.removeEventListener('pointerdown', press)
+    stage.removeEventListener('pointerup', release)
+    stage.removeEventListener('pointercancel', release)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', pageHide)
     window.removeEventListener('pageshow', pageShow)

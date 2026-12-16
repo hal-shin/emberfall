@@ -255,6 +255,9 @@ function Help() {
         <SunMedium />
         <div>
           <p>Controls fade during playback. Move your pointer or tap the scene to bring them back.</p>
+          <p className="scene-tip">
+            Scroll down to browse scenes. Use the up arrow to return to the player.
+          </p>
           {actions.length > 0 && <p className="scene-tip">{sceneById(scene).hint}</p>}
         </div>
       </div>

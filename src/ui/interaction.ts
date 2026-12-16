@@ -1,8 +1,26 @@
 import { triggerEffect } from '../engine/effects.ts'
-import { get, set, toggleFavorite, usePlayer, notify } from '../state.ts'
+import { get, set, motionPaused, toggleFavorite, usePlayer, notify } from '../state.ts'
 import { setVolume, step, toggleMute, togglePanel, togglePlayback } from '../player.ts'
 
 let revealAfter = 0
+function scrollBehavior(): ScrollBehavior {
+  return get().reduced || motionPaused(get()) ? 'instant' : 'smooth'
+}
+export function browseScenes() {
+  const grid = document.getElementById('scenes')
+  if (!grid) return
+  grid.focus({ preventScroll: true })
+  grid.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+}
+export function returnToPlayer(selected = false) {
+  // On selection the scene already crossfades. Don't scroll through a
+  // reshuffled grid while the new art is fading in.
+  window.scrollTo({ top: 0, behavior: selected ? 'instant' : scrollBehavior() })
+  document.querySelector<HTMLElement>(selected ? '.transport .play' : '.browse-scenes')?.focus({
+    preventScroll: true,
+  })
+}
+
 export function hideControls() {
   conceal(460)
 }
@@ -34,7 +52,7 @@ export function mountInteraction() {
   let idle: ReturnType<typeof setTimeout>
   function reset() {
     clearTimeout(idle)
-    if (get().mode !== 'playing' || get().panel || get().hidden) return
+    if (get().mode !== 'playing' || get().panel || get().hidden || get().browsing) return
     idle = setTimeout(() => {
       const focus = document.activeElement
       if (focus?.matches(':focus-visible') || document.querySelector('button:active, input:active'))
@@ -46,6 +64,11 @@ export function mountInteraction() {
     if (get().mode === 'asleep') set({ mode: 'paused', hidden: false })
     else if (get().hidden) set({ hidden: false })
     reset()
+  }
+  function scroll() {
+    const { browsing, mode, panel } = get()
+    const below = window.scrollY > 0 && mode !== 'asleep' && !panel
+    if (below !== browsing) set({ browsing: below, ...(below && { hidden: false }) })
   }
   function moving(e: PointerEvent) {
     if (e.pointerType === 'touch' || performance.now() < revealAfter || get().mode === 'asleep') return
@@ -84,6 +107,8 @@ export function mountInteraction() {
     if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || e.isComposing) return
     const el = e.target instanceof HTMLElement ? e.target : null
     const { mode, panel, hidden } = get()
+    // A browser can deliver a key before the first scroll event.
+    const browsing = window.scrollY > 0 || !!el?.closest('.scene-browser')
     if (mode === 'asleep') {
       e.preventDefault()
       reveal()
@@ -91,6 +116,7 @@ export function mountInteraction() {
     }
     if (e.key === 'Escape') {
       if (panel) set({ panel: null })
+      else if (browsing) returnToPlayer()
       else if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
       reveal()
       return
@@ -98,15 +124,15 @@ export function mountInteraction() {
     // The About page scrolls like a regular document, including on TV remotes.
     if (panel === 'about' && e.key !== '?' && e.key !== 'MediaPlayPause') return
     if (el?.matches('input:not([type=range]),textarea,select,[contenteditable]')) return
-    if (e.key.startsWith('Arrow') && (panel || el?.matches('input[type=range]'))) return
+    if (e.key.startsWith('Arrow') && (panel || browsing || el?.matches('input[type=range]'))) return
     if (e.key.length === 1 && e.key !== ' ' && !get().shortcuts) return
     if (e.key === 'Tab') {
       reveal()
       return
     }
-    if (e.key === ' ' && (panel || el?.matches('button:focus-visible'))) return
+    if (e.key === ' ' && (panel || browsing || el?.matches('button:focus-visible'))) return
     // TV remotes often send Enter for OK. Leave form and focus activation to the browser.
-    if (e.key === 'Enter' && (panel || el?.closest('button, a, input'))) return
+    if (e.key === 'Enter' && (panel || browsing || el?.closest('button, a, input'))) return
     const commands: Record<string, () => void> = {
       ' ': togglePlayback,
       enter: togglePlayback,
@@ -132,6 +158,7 @@ export function mountInteraction() {
     if (!command) return
     e.preventDefault()
     if (e.repeat && !['ArrowUp', 'ArrowDown'].includes(e.key)) return
+    if (browsing && ['f', 'h', 'i'].includes(e.key.toLowerCase())) returnToPlayer(true)
     reveal()
     command()
     reset()
@@ -141,8 +168,16 @@ export function mountInteraction() {
     if (document.activeElement?.matches(':focus-visible')) reveal()
   }
   const onChange = usePlayer.subscribe((state, prev) => {
-    if (state.mode !== prev.mode || state.panel !== prev.panel || state.hidden !== prev.hidden) reset()
+    if (
+      state.mode !== prev.mode ||
+      state.panel !== prev.panel ||
+      state.hidden !== prev.hidden ||
+      state.browsing !== prev.browsing
+    )
+      reset()
   })
+  window.addEventListener('scroll', scroll, { passive: true })
+  scroll()
   window.addEventListener('keydown', key)
   window.addEventListener('pointermove', moving)
   window.addEventListener('pointerdown', down, true)
@@ -153,6 +188,7 @@ export function mountInteraction() {
   return () => {
     onChange()
     clearTimeout(idle)
+    window.removeEventListener('scroll', scroll)
     window.removeEventListener('keydown', key)
     window.removeEventListener('pointermove', moving)
     window.removeEventListener('pointerdown', down, true)

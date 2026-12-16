@@ -10,6 +10,8 @@ A full-screen ambience player for a TV, a second monitor, or a quiet corner of y
 
 Open [Emberfall](https://emberfall.overseed.ai/). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
 
+In the grid trial, scroll down or choose **Browse scenes** to see all the other scenes in your current art style. Use the palette to change styles, or the hearts to save favorites without interrupting playback. Select a scene to return to the player, or use the up arrow or **Esc** to keep the current scene. The filmstrip still scrolls sideways.
+
 Select the **Emberfall** wordmark to open [About Emberfall](https://emberfall.overseed.ai/about). The current scene keeps playing while you browse Hal’s links. **Back to player** or **Esc** returns to the same mix. Press **?** for the player guide.
 
 For a trip or a screen without a server, click the **Emberfall** wordmark and choose **Download for offline use**. Open the downloaded HTML file in a modern browser. The complete player, model, fonts, paintings, and sound engine are inside. No account, API key, subscription, or internet connection is needed during playback.
@@ -19,7 +21,7 @@ For a trip or a screen without a server, click the **Emberfall** wordmark and ch
 - **Sounds** lets you layer up to six sounds. Select a layer’s name to swap it, adjust its level, or mute it independently. New layers start quietly. Swapping a layer keeps the lower of its current volume and the new sound’s starting level.
 - **Solo** lets you hear one layer at its current level. If the sound comes and goes, the player brings its next phrase forward. Select **Full mix** or close the mixer to hear the others again.
 - Turn on **Keep sounds across scenes** to carry one mix through the gallery. Turn it off to restore each scene’s own sounds. **Reset** restores the current scene’s default sound layers, leaving the picture and master volume alone.
-- **Visual style** opens nine previews for the current scene. Choose a style, adjust brightness and the main effect, or rotate scenes every 5, 15, 30, or 60 minutes. Rotation waits while a panel is open.
+- **Visual style** opens nine previews for the current scene. Choose a style, adjust brightness and the main effect, or rotate scenes every 5, 15, 30, or 60 minutes. Rotation waits while you browse the grid or use a panel.
 - **Pixel art** defaults to Fine. Choose Classic or Chunky for bigger pixels. Each scene remembers its pixel size, and saved and shared mixes include it.
 - **Library** holds favorites and named mixes. A mix saves the picture, style, effect strength, brightness, layers, and individual levels. You can rename, replace, and delete saved mixes. Changes live in this browser’s local storage, which can be separate for each address and offline file.
 - **Sleep timer** accepts 1 to 720 minutes. With **Wind down** on, the motion eases over the last ten minutes or the last half of a shorter timer, whichever is shorter. Picture and sound fade to black and silence. Tap to wake the controls. Press Play when you want to start again.

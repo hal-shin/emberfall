@@ -46,6 +46,7 @@ type Session = {
   mode: 'preview' | 'playing' | 'paused' | 'asleep'
   timer: Timer | null
   hidden: boolean
+  browsing: boolean
   fullScreen: boolean
   reduced: boolean
   allowMotion: boolean
@@ -189,6 +190,7 @@ export const usePlayer = create<Settings & Session>(() => ({
   timer: null,
   mode: 'preview',
   hidden: false,
+  browsing: false,
   fullScreen: false,
   reduced: false,
   allowMotion: false,

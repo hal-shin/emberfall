@@ -893,7 +893,7 @@ h3,
 
 /* Leave all nine swatches visible at laptop heights. The adjustment row
    stays in the same place when the three pixel sizes become available. */
-@media (max-height: 896px), (min-width: 1850px) and (max-height: 975px) {
+@media (max-height: 930px), (min-width: 1850px) and (max-height: 990px) {
   .panel-style .styles-grid {
     gap: 11px 12px;
     margin-bottom: 6px;

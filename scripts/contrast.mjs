@@ -15,6 +15,7 @@ const selectors = [
   '.scene-tool.sound > span',
   '.scene-tool.style > span',
   '.start-hint',
+  '.browse-scenes',
 ]
 const profiles = [
   [1280, 800],

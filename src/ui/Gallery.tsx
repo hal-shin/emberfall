@@ -4,6 +4,7 @@ import { compactTile, scenes, thumbnail } from '../catalog.ts'
 import { activate, audio } from '../player.ts'
 import { sceneHref } from '../links.ts'
 import { activeMix, motionPaused, usePlayer } from '../state.ts'
+import { returnToPlayer } from './interaction.ts'
 import { IconButton } from './primitives.tsx'
 
 function LevelMeter() {
@@ -111,14 +112,7 @@ export function Gallery() {
       setLeft(el.scrollLeft > 4)
       setRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 5)
     }
-    function wheel(e: WheelEvent) {
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.ctrlKey || el.scrollWidth === el.clientWidth)
-        return
-      e.preventDefault()
-      el.scrollLeft += e.deltaY * (e.deltaMode ? 26 : 1)
-    }
     el.addEventListener('scroll', edges)
-    el.addEventListener('wheel', wheel, { passive: false })
     const observer = new ResizeObserver(() => {
       revealScene('instant')
       edges()
@@ -128,7 +122,6 @@ export function Gallery() {
     return () => {
       tiles.disconnect()
       el.removeEventListener('scroll', edges)
-      el.removeEventListener('wheel', wheel)
       observer.disconnect()
     }
   }, [])
@@ -198,7 +191,9 @@ export function Gallery() {
                 if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
                   return
                 event.preventDefault()
-                if (!moved.current || !event.detail) activate(s.id)
+                if (moved.current && event.detail) return
+                if (window.scrollY > 0) returnToPlayer(true)
+                activate(s.id)
               }}
             >
               <span className="tile-picture">

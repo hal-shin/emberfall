@@ -1,0 +1,127 @@
+import { expect, test, type Page } from '@playwright/test'
+import { styleIds } from '../src/catalog.ts'
+
+const url = process.env.EMBERFALL_URL || '/'
+const browse = (page: Page) => page.getByRole('button', { name: 'Browse scenes', exact: true })
+const browser = (page: Page) => page.locator('.scene-browser')
+const back = (page: Page) => browser(page).getByRole('button', { name: /Back to player$/ })
+const choose = (page: Page, name: string) => browser(page).getByRole('link', { name: 'Choose ' + name })
+const scene = (page: Page) => page.locator('.stage')
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
+const playerTransport = (page: Page, name: string | RegExp) =>
+  page.locator('.transport').getByRole('button', { name, exact: true })
+
+test.beforeEach(async ({ page }) => {
+  if (url.startsWith('file:')) await page.context().setOffline(true)
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await expect(scene(page)).toHaveAttribute('aria-busy', 'false')
+  await expect(scene(page)).toHaveAttribute('data-scene', 'alpine')
+})
+
+test('a vertical wheel over the reel scrolls the window to the scene browser', async ({ page }) => {
+  const reel = page.locator('.reel')
+  await expect(reel).toBeInViewport()
+  await expect(browser(page).locator('img')).toHaveCount(0)
+  await expect.poll(() => scrollY(page)).toBe(0)
+  await reel.hover()
+  await page.mouse.wheel(0, page.viewportSize()!.height)
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0)
+  await expect(browser(page)).toBeInViewport()
+  const cards = browser(page).locator('.scene-card')
+  await expect(cards).toHaveCount(12)
+  await expect(cards.locator('img')).toHaveCount(12)
+  await expect(cards.and(browser(page).getByRole('link', { name: /^Choose / }))).toHaveCount(12)
+  await back(page).click()
+  await expect.poll(() => scrollY(page)).toBe(0)
+  await expect(scene(page)).toHaveAttribute('data-scene', 'alpine')
+})
+
+test('the style picker updates all previews and carries through to the chosen scene', async ({
+  page,
+}) => {
+  await browse(page).click()
+  const style = browser(page).getByRole('combobox', { name: 'Scene art style' })
+  await expect(style).toBeInViewport()
+  await expect(style.locator('option')).toHaveCount(styleIds.length)
+  const pictures = browser(page).locator('.scene-card img')
+  const sources = () => pictures.evaluateAll((items: HTMLImageElement[]) => items.map((img) => img.src))
+  const before = await sources()
+  expect(before).toHaveLength(12)
+  await style.selectOption('pixel')
+  await expect(browser(page)).toHaveAttribute('data-style', 'pixel')
+  expect((await sources()).every((src, index) => src && src !== before[index])).toBe(true)
+  await expect(scene(page)).toHaveAttribute('data-style', 'pixel')
+  await expect(playerTransport(page, 'Play with sound')).toBeVisible()
+  await choose(page, 'Midnight Library').click()
+  await expect(playerTransport(page, 'Pause')).toBeInViewport()
+  await expect(scene(page)).toHaveAttribute('data-scene', 'library')
+  await expect(scene(page)).toHaveAttribute('data-style', 'pixel')
+  await expect(choose(page, 'Lakeside Fire')).toHaveCount(1)
+  await expect(choose(page, 'Midnight Library')).toHaveCount(0)
+})
+
+test('choosing scenes returns to the player and preserves playback state', async ({ page }) => {
+  await playerTransport(page, 'Play with sound').click()
+  await expect(playerTransport(page, 'Pause')).toBeVisible()
+  await browse(page).click()
+  const pause = browser(page).getByRole('button', { name: /^Pause\b/ })
+  await expect(pause).toBeInViewport()
+  await pause.click()
+  await expect(browser(page).getByRole('button', { name: /^(Play|Resume)\b/ })).toBeVisible()
+  await choose(page, 'Tokyo Rain').click()
+  await expect.poll(() => scrollY(page)).toBe(0)
+  await expect(scene(page)).toHaveAttribute('data-scene', 'tokyo')
+  await expect(page.locator('.tracklist')).toHaveText('Paused')
+
+  await playerTransport(page, /^Play\b/).click()
+  await expect(playerTransport(page, 'Pause')).toBeVisible()
+  await browse(page).click()
+  await expect(pause).toBeInViewport()
+  await choose(page, 'Stone Hearth').click()
+  await expect.poll(() => scrollY(page)).toBe(0)
+  await expect(scene(page)).toHaveAttribute('data-scene', 'hearth')
+  await expect(playerTransport(page, 'Pause')).toBeVisible()
+})
+
+test.describe('reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' })
+
+  test('the keyboard opens the scene browser and Escape returns to the player', async ({ page }) => {
+    await browse(page).press('Enter')
+    await expect(back(page)).toBeInViewport()
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(0)
+    await expect(browser(page)).toBeFocused()
+    const top = await scrollY(page)
+    await page.keyboard.press('ArrowDown', { delay: 80 })
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(top)
+    await expect(playerTransport(page, 'Play with sound')).toBeVisible()
+    await expect(back(page)).toBeInViewport()
+    await page.keyboard.press('Escape')
+    await expect.poll(() => scrollY(page)).toBe(0)
+    await expect(browse(page)).toBeInViewport()
+    await expect(browse(page)).toBeFocused()
+    await expect(scene(page)).toHaveAttribute('data-scene', 'alpine')
+  })
+})
+
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+
+  test('a card heart changes favorites without choosing the scene', async ({ page }) => {
+    await browse(page).tap()
+    await expect(back(page)).toBeInViewport()
+    const add = browser(page).getByRole('button', { name: 'Add Tokyo Rain to favorites' })
+    const remove = browser(page).getByRole('button', { name: 'Remove Tokyo Rain from favorites' })
+    await add.tap()
+    await expect(remove).toBeInViewport()
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(0)
+    await expect(scene(page)).toHaveAttribute('data-scene', 'alpine')
+    await back(page).tap()
+    await expect.poll(() => scrollY(page)).toBe(0)
+    await expect(scene(page)).toHaveAttribute('data-scene', 'alpine')
+    await browse(page).tap()
+    await expect(remove).toBeVisible()
+    await remove.tap()
+    await expect(add).toBeInViewport()
+  })
+})
