@@ -38,7 +38,7 @@ Press **V** to open the picker. With a style in focus, the arrow keys move betwe
 
 ### Try a scene
 
-These links use the default local Docker address. On a different host, append the same fragment to that address.
+Each scene has a direct link, such as [/scenes/midnight-library](http://localhost:4187/scenes/midnight-library) or [/scenes/corner-cafe](http://localhost:4187/scenes/corner-cafe). The shorter links below also work in the offline file. On a different host, append the same fragment to that address.
 
 | Scene                                             | When the controls are visible                                                                  |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -139,6 +139,12 @@ pnpm test
 ## Hosting
 
 Docker Compose serves a single static Nginx container with a health check. There is no database. The default address is `127.0.0.1:4187`. Stop with Ctrl+C. On a trusted home network, run `EMBERFALL_BIND=0.0.0.0 docker compose up --build` and open the host’s address on the other device. Set `EMBERFALL_PORT` to change the port.
+
+Set `EMBERFALL_ORIGIN` to the full origin at **build time** for deployments, for example `EMBERFALL_ORIGIN=https://example.org docker compose build`. Change it and rebuild if the host moves. It determines the canonical and social links, structured data, sitemap and agent resources. Device-to-device mix sharing keeps using the address the listener opened. No library entries or personal settings are written to the generated site.
+
+The build renders the home page, About and all 13 scene pages to HTML. A browser without JavaScript can read the scene guides and follow links. The live player needs JavaScript. The server maps extensionless scene links to the matching HTML documents and returns a real 404 for unknown paths. The offline download is built separately before the static pages.
+
+The generated `/robots.txt` points to `/sitemap.xml`. Each document links to its Markdown version, `/llms.txt`, `/catalog.json` and `/.well-known/ard.json`. The catalog lists scene IDs, art styles, sounds, default layers and playable URLs. Use the scene URL to respect the listener's settings, or the default mix URL for a specific starting mix. Neither starts audio automatically.
 
 For a Linux host with user services, the [included unit](deploy/emberfall.service) expects this checkout at `~/projects/emberfall` and binds to the network. It runs Compose in the foreground and restarts it after a failure.
 

@@ -162,17 +162,21 @@ export function parseSettings(json: string | null): Settings {
   }
 }
 
-function readSettings() {
+export function readSettings() {
   try {
     return parseSettings(localStorage.getItem(storageKey))
   } catch {
     return initial
   }
 }
+// React hydrates the static snapshot first. The live store is restored from
+// the listener's settings before effects (including the renderer) run.
+const page = typeof document === 'undefined' ? null : document.getElementById('root')?.dataset.page
 export const usePlayer = create<Settings & Session>(() => ({
-  ...readSettings(),
+  ...initial,
+  scene: sceneIds.find((id) => id === page) ?? initial.scene,
   linked: null,
-  panel: null,
+  panel: page === 'about' ? 'about' : null,
   solo: null,
   timer: null,
   mode: 'preview',

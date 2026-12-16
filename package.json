@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 4187 --strictPort",
-    "build": "pnpm check && vite build && node scripts/portable.mjs",
+    "build": "pnpm check && vite build && node scripts/portable.mjs && vite build --ssr scripts/site.tsx --outDir .work/render && node .work/render/site.js",
     "thumbnails": "node scripts/thumbnails.mjs",
     "portable": "pnpm build && node --input-type=module -e \"import {copyFileSync} from 'node:fs'; copyFileSync('.work/dist/Emberfall.html','Emberfall.html')\"",
     "check": "tsc --noEmit",

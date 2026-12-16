@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
 import { sceneById, styleIds, styles, thumbnail } from '../catalog.ts'
+import { listeningNotes, summary } from '../pages.ts'
 import { activeMix, defaults, get, set, updateMix, usePlayer, type Panel } from '../state.ts'
 import { setSleep } from '../player.ts'
 import { Fader, IconButton, Remaining, Switch } from './primitives.tsx'
@@ -227,6 +228,9 @@ function Help() {
       <button className="text-link accent" onClick={() => set({ panel: 'about' })}>
         About Emberfall
       </button>
+      <p className="muted-copy">{summary}</p>
+      <h3>{sceneById(scene).name}</h3>
+      <p className="muted-copy">{listeningNotes[scene]}</p>
       <div className="setting">
         <SunMedium />
         <div>

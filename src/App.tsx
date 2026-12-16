@@ -20,6 +20,7 @@ import { asset } from './assets.ts'
 import { hasPortrait, poster, sceneById, sounds, styles } from './catalog.ts'
 import { mountScreen } from './engine/screen.ts'
 import { aboutHref } from './links.ts'
+import { listeningNotes } from './pages.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
 import { listeningLayers, toggleFavorite, usePlayer } from './state.ts'
 import { About } from './ui/About.tsx'
@@ -34,7 +35,8 @@ function Stage() {
   const about = usePlayer((s) => s.panel === 'about')
   // The canvas retains its own outgoing frame for subsequent scene changes.
   // Fetch one small still while the initial art and renderer are on the way.
-  const initial = useRef({ scene, style: usePlayer.getState().style }).current
+  const style = usePlayer((s) => s.style)
+  const initial = useRef({ scene, style }).current
   useEffect(() => mountScreen(ref.current!), [])
   return (
     <div className="stage" ref={ref} role="img" aria-hidden={about} aria-label={sceneById(scene).alt}>
@@ -127,8 +129,8 @@ function Title() {
   return (
     <div className="now">
       <div className="name-row">
-        <h1 key={scene} aria-live="polite">
-          {sceneById(scene).name}
+        <h1 aria-live="polite" aria-atomic="true">
+          <span key={scene}>{sceneById(scene).name}</span>
         </h1>
         <IconButton
           className={'heart' + (liked ? ' liked' : '')}
@@ -139,6 +141,7 @@ function Title() {
           <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
         </IconButton>
       </div>
+      <p className="sr-only">{listeningNotes[scene]}</p>
       <button
         className="tracklist"
         data-panel="mix"

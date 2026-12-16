@@ -1,7 +1,10 @@
 name: emberfall
 services:
   player:
-    build: .
+    build:
+      context: .
+      args:
+        EMBERFALL_ORIGIN: ${EMBERFALL_ORIGIN:-http://localhost:${EMBERFALL_PORT:-4187}}
     # The standalone player has no other services to discover.
     network_mode: bridge
     ports:

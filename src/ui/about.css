@@ -33,6 +33,9 @@
   outline: none;
   box-shadow: none;
 }
+#root[data-page='about'] .about-page {
+  animation: none;
+}
 @keyframes about-in {
   from {
     opacity: 0;
@@ -42,6 +45,9 @@
   }
 }
 .about-back {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   gap: 9px;
   min-height: 44px;
   font-size: 15px;
@@ -311,4 +317,22 @@
     margin-top: 7px;
     padding-top: 4px;
   }
+}
+.reading .about-page {
+  animation: none;
+}
+.reading a {
+  color: var(--cream);
+}
+.reading-links {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+}
+.reading-links a {
+  padding: 10px 0;
+  text-underline-offset: 4px;
+}
+.reading-links a[aria-current] {
+  color: var(--accent);
 }

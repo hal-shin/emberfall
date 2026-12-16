@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart } from 'lucide-react'
 import { compactTile, scenes, thumbnail } from '../catalog.ts'
 import { activate, audio } from '../player.ts'
+import { sceneHref } from '../links.ts'
 import { activeMix, usePlayer } from '../state.ts'
 import { IconButton } from './primitives.tsx'
 
@@ -46,12 +47,14 @@ export function Gallery() {
     !!volume &&
     activeMix(state).layers.some((layer) => layer.level > 0 && !layer.muted)
   const row = useRef<HTMLDivElement>(null)
-  const sel = useRef<HTMLButtonElement>(null)
+  const sel = useRef<HTMLAnchorElement>(null)
   const drag = useRef<{ x: number; left: number; pointer: number; scale: number } | null>(null)
   const moved = useRef(false)
   const [left, setLeft] = useState(false)
   const [right, setRight] = useState(true)
-  const [near, setNear] = useState<Set<string>>(() => new Set([scene]))
+  const [near, setNear] = useState<Set<string>>(
+    () => new Set([scene, ...scenes.slice(0, 3).map((s) => s.id)]),
+  )
   const behavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
 
   function revealScene(motion: ScrollBehavior) {
@@ -161,8 +164,8 @@ export function Gallery() {
         {scenes.map((s) => {
           const active = s.id === scene
           return (
-            <button
-              type="button"
+            <a
+              href={sceneHref(s.id)}
               key={s.id}
               className="tile"
               data-scene={s.id}
@@ -171,6 +174,9 @@ export function Gallery() {
               aria-current={active ? 'true' : undefined}
               draggable={false}
               onClick={(event) => {
+                if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+                  return
+                event.preventDefault()
                 if (!moved.current || !event.detail) activate(s.id)
               }}
             >
@@ -198,7 +204,7 @@ export function Gallery() {
                 {active && metering && <LevelMeter />}
               </span>
               <span className="tile-name">{s.name}</span>
-            </button>
+            </a>
           )
         })}
       </div>

@@ -20,12 +20,14 @@ function mediaRevisions() {
   return revisions
 }
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, isSsrBuild, isPreview }) => ({
+  appType: isPreview ? 'mpa' : 'spa',
   plugins: [react()],
   define: { __MEDIA_REVISIONS__: JSON.stringify(command === 'build' ? mediaRevisions() : {}) },
   build: {
     outDir: '.work/dist',
     target: 'es2022',
     assetsInlineLimit: 0,
+    copyPublicDir: !isSsrBuild,
   },
 }))

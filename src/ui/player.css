@@ -350,7 +350,16 @@ h1 {
   font: 400 clamp(39px, min(4.08vw, 6.45vh), 83px)/1.1 var(--heading);
   letter-spacing: -0.038em;
   text-wrap: balance;
-  animation: reveal 0.43s var(--ease);
+}
+/* The first title is readable while the renderer loads. Animate later changes. */
+.stage[data-scene] + .controls h1 span {
+  display: inline-block;
+  animation: settle-title 0.35s var(--ease);
+}
+@keyframes settle-title {
+  from {
+    transform: translateY(2px);
+  }
 }
 .heart {
   margin-top: 6px;
@@ -461,6 +470,10 @@ h1 {
   display: none;
 }
 .tile {
+  text-decoration: none;
+  flex: none;
+  color: inherit;
+  line-height: 1.22;
   width: var(--tile);
   display: flex;
   flex-direction: column;
@@ -470,6 +483,7 @@ h1 {
   min-width: 0;
 }
 .tile-picture {
+  background-color: #17202e;
   height: var(--tile-h);
   position: relative;
   width: 100%;

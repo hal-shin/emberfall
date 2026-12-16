@@ -11,6 +11,8 @@ declare global {
 }
 
 const button = (page: Page, name: string) => {
+  if (name === 'Back to player' || scenes.some((scene) => scene.name === name))
+    return page.getByRole('link', { name, exact: true })
   const controlNames: Record<string, RegExp> = {
     'Sound mixer': /^Sounds, open sound mixer$/,
     'Visual style': /, visual style$/,
@@ -969,7 +971,7 @@ test('About opens directly, credits Hal Shin and Overseed AI and keeps the photo
     }
   }
   await button(page, 'Back to player').click()
-  await expect(page).toHaveTitle('Emberfall · Living soundscapes')
+  await expect(page).toHaveTitle('Emberfall · Live ambient sounds and scenes')
   await expect(page).toHaveURL(url)
   await expect(button(page, 'Play with sound')).toBeVisible()
 })

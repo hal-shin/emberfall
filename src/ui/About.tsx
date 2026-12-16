@@ -1,22 +1,20 @@
 import { useEffect, useRef } from 'react'
 import { ArrowLeft, ArrowUpRight, BookOpen, Download, Mail } from 'lucide-react'
-import { asset } from '../assets.ts'
+import { asset, portable } from '../assets.ts'
+import { profiles, story } from '../pages.ts'
 import { get, set } from '../state.ts'
 import { SocialIcon } from './SocialIcon.tsx'
 import './about.css'
 
-const profiles = [
-  ['youtube', 'YouTube', 'https://www.youtube.com/@halshin'],
-  ['discord', 'Discord', 'https://discord.gg/PgGCvmBde6'],
-  ['github', 'GitHub', 'https://github.com/hal-shin'],
-  ['x', '@_halshin', 'https://x.com/_halshin'],
-  ['linkedin', 'LinkedIn', 'https://www.linkedin.com/in/halshin/'],
-] as const
-
 export function OfflineDownload() {
-  if (!import.meta.env.PROD || window.emberfallAsset) return null
+  if (!import.meta.env.PROD || portable) return null
   return (
-    <a className="text-link accent offline-download" href="/Emberfall.html" download="Emberfall.html">
+    <a
+      className="text-link accent offline-download"
+      href="/Emberfall.html"
+      download="Emberfall.html"
+      rel="nofollow"
+    >
       <Download size={17} /> Download for offline use
     </a>
   )
@@ -25,11 +23,8 @@ export function OfflineDownload() {
 export function About() {
   const page = useRef<HTMLElement>(null)
   useEffect(() => {
-    const title = document.title
-    document.title = 'About Emberfall · Hal Shin & Overseed AI'
     page.current?.focus({ preventScroll: true })
     return () => {
-      document.title = title
       if (!get().hidden && !get().panel) {
         document.querySelector<HTMLElement>('.brand')?.focus({ preventScroll: true })
       }
@@ -43,15 +38,20 @@ export function About() {
       tabIndex={-1}
       aria-labelledby="about-title"
     >
-      <button className="about-back" onClick={() => set({ panel: null })}>
+      <a
+        className="about-back"
+        href={portable ? '#' : '/'}
+        onClick={(event) => {
+          if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+          event.preventDefault()
+          set({ panel: null })
+        }}
+      >
         <ArrowLeft size={19} /> Back to player
-      </button>
+      </a>
       <div className="about-content">
         <h1 id="about-title">About Emberfall</h1>
-        <p className="about-story">
-          Emberfall began with a fireplace that could burn all night without looping. A small neural
-          network guides each scene as your device creates the light, weather and sound.
-        </p>
+        <p className="about-story">{story}</p>
 
         <div className="creator">
           <img src={asset('/art/hal-shin.jpg')} width="80" height="80" alt="" />

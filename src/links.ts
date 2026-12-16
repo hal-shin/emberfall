@@ -1,6 +1,8 @@
 import { sceneIds, soundIds, styleIds, type SceneId, type SoundId, type Style } from './catalog.ts'
 import { defaults, get, maxLayers, set, usePlayer, type Layer, type Recipe } from './state.ts'
 import { pixelSizes } from './engine/pixels.ts'
+import { pageAt, pagePath, syncMetadata } from './pages.ts'
+import { portable } from './assets.ts'
 
 type MixLink = { scene: SceneId; style: Style; recipe: Recipe }
 const pct = (value: number) => Math.round(100 * value)
@@ -43,7 +45,8 @@ export function parseMixHash(hash: string): MixLink | null {
   return { scene, style, recipe: { strength, brightness, layers, ...(pixelSize && { pixelSize }) } }
 }
 
-export const aboutHref = () => (location.protocol === 'file:' ? '#about' : '/about')
+export const aboutHref = () => (portable ? '#about' : '/about')
+export const sceneHref = (id: SceneId) => (portable ? '#' + id : pagePath(id))
 const isAbout = () =>
   location.hash === '#about' || (location.protocol !== 'file:' && /^\/about\/?$/.test(location.pathname))
 
@@ -58,7 +61,9 @@ export function openLocation(previousMix?: string) {
   if (location.hash === previousMix) return
   const link = parseMixHash(location.hash)
   if (!link) {
-    if (get().linked) set({ linked: null })
+    const page = pageAt(location.pathname)
+    if (page && page !== 'home' && page !== 'about') set({ scene: page, linked: null })
+    else if (get().linked) set({ linked: null })
     return
   }
   const { scene, style, recipe } = link
@@ -87,14 +92,32 @@ function syncAbout(open: boolean) {
 // the device's normal sound settings. Save mix can keep it permanently.
 export function listenForNavigation() {
   let playerHash = isAbout() ? '' : location.hash
+  function updateHead() {
+    syncMetadata(get().panel === 'about' ? 'about' : (pageAt(location.pathname) ?? 'home'))
+  }
+  updateHead()
   function navigate() {
     openLocation(playerHash)
     if (!isAbout()) playerHash = location.hash
+    updateHead()
   }
   window.addEventListener('popstate', navigate)
   window.addEventListener('hashchange', navigate)
   const stop = usePlayer.subscribe(({ panel, scene, style, linked }, prev) => {
-    if ((prev.panel === 'about') !== (panel === 'about')) syncAbout(panel === 'about')
+    if ((prev.panel === 'about') !== (panel === 'about')) {
+      syncAbout(panel === 'about')
+      updateHead()
+    }
+    // Player navigation should not fill the Back stack during auto-rotation.
+    if (prev.scene !== scene && !portable && !linked && panel !== 'about' && !isAbout()) {
+      try {
+        history.replaceState(history.state, '', pagePath(scene) + location.search)
+        playerHash = ''
+        updateHead()
+      } catch {
+        // Embedded players may be denied access to history.
+      }
+    }
     if (!prev.linked || (linked === prev.linked && prev.style === style)) return
     const hash = linked ? mixHash({ scene, style, recipe: linked }) : ''
     if (location.hash === hash || !parseMixHash(location.hash)) return
