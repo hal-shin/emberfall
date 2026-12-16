@@ -86,6 +86,25 @@ test('choosing scenes returns to the player and preserves playback state', async
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' })
 
+  test('Page Down reveals the whole grid and an immediate choice stays at the player', async ({
+    page,
+  }) => {
+    await page.keyboard.press('h')
+    await expect(page.locator('.controls')).toHaveAttribute('inert', '')
+    await page.keyboard.press('PageDown')
+    await expect(browser(page)).toBeFocused()
+    await expect.poll(() => scrollY(page)).toBe(page.viewportSize()!.height)
+    await choose(page, 'Stardust').press('Enter')
+    await expect(scene(page)).toHaveAttribute('data-scene', 'galaxy')
+    await expect(playerTransport(page, 'Pause')).toBeFocused()
+    await expect.poll(() => scrollY(page)).toBe(0)
+    await page.keyboard.press('PageDown')
+    await expect(back(page)).toBeInViewport()
+    await page.keyboard.press('PageUp')
+    await expect(browse(page)).toBeFocused()
+    await expect.poll(() => scrollY(page)).toBe(0)
+  })
+
   test('the keyboard opens the scene browser and Escape returns to the player', async ({ page }) => {
     await browse(page).press('Enter')
     await expect(back(page)).toBeInViewport()

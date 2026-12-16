@@ -73,6 +73,7 @@ The QR code is generated locally. The settings live after `#` in the URL and nev
 | Play or pause                     | Space or Enter |
 | Previous or next scene            | ← or →   |
 | Adjust volume                     | ↑ or ↓   |
+| Browse scenes, return to player    | Page Down, Page Up |
 | Mute or unmute                    | M        |
 | Sounds, visual style, sleep timer | S, V, T  |
 | Favorite, library                 | L, B     |

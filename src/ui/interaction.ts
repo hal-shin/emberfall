@@ -124,6 +124,23 @@ export function mountInteraction() {
     // The About page scrolls like a regular document, including on TV remotes.
     if (panel === 'about' && e.key !== '?' && e.key !== 'MediaPlayPause') return
     if (el?.matches('input:not([type=range]),textarea,select,[contenteditable]')) return
+    // Use a whole page for the handoff. Native Page Down leaves part of the
+    // strip onscreen and can keep scrolling after an immediate selection.
+    if (!panel && !el?.matches('input[type=range]')) {
+      if (e.key === 'PageDown' && window.scrollY === 0) {
+        e.preventDefault()
+        reveal()
+        // React first needs to remove inert from the hidden gallery.
+        if (hidden) requestAnimationFrame(browseScenes)
+        else browseScenes()
+        return
+      }
+      if (e.key === 'PageUp' && window.scrollY > 0 && window.scrollY <= window.innerHeight) {
+        e.preventDefault()
+        returnToPlayer()
+        return
+      }
+    }
     if (e.key.startsWith('Arrow') && (panel || browsing || el?.matches('input[type=range]'))) return
     if (e.key.length === 1 && e.key !== ' ' && !get().shortcuts) return
     if (e.key === 'Tab') {

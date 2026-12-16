@@ -296,6 +296,8 @@ function Help() {
         {[
           ['Play or pause', 'Space'],
           ['Previous or next scene', '← →'],
+          ['Browse scenes', 'PgDn'],
+          ['Back to player', 'PgUp'],
           ['Volume', '↑ ↓'],
           ['Mute', 'M'],
           ['Sound mixer', 'S'],
@@ -309,7 +311,7 @@ function Help() {
           ...actions.map(([label], index) => [label, index ? 'Shift + I' : 'I']),
           ['Close', 'Esc'],
         ]
-          .filter(([, key]) => shortcuts || ['Space', '← →', '↑ ↓', 'Esc'].includes(key))
+          .filter(([, key]) => shortcuts || ['Space', '← →', 'PgDn', 'PgUp', '↑ ↓', 'Esc'].includes(key))
           .map(([label, key]) => (
             <div key={key}>
               <dt>{label}</dt>
