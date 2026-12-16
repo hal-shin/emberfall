@@ -34,6 +34,7 @@ export function About() {
   return (
     <section
       className="about-page"
+      id="about"
       data-panel="about"
       ref={page}
       tabIndex={-1}

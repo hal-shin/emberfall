@@ -168,6 +168,7 @@ export function Gallery() {
           return (
             <a
               href={sceneHref(s.id)}
+              id={s.id}
               key={s.id}
               className="tile"
               data-scene={s.id}

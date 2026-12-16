@@ -703,6 +703,16 @@ test('controls fit small, tall and wide viewports without horizontal document sc
 test('accessibility scan of the player and every panel', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Scan in Chromium')
   await open(page)
+  if (url.startsWith('file:')) {
+    const missing = await page
+      .locator('.tile')
+      .evaluateAll((tiles) =>
+        tiles
+          .filter((tile) => !document.getElementById((tile as HTMLAnchorElement).hash.slice(1)))
+          .map((tile) => tile.textContent),
+      )
+    expect(missing).toEqual([])
+  }
   for (const name of [
     '',
     'Sound mixer',
