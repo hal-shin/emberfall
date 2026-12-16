@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import robotsParser from 'robots-parser'
 import { scenes, sounds, styles } from '../src/catalog.ts'
-import { markdownPath, pageIds, pagePath, pageDetails } from '../src/pages.ts'
+import { markdownPath, pageIds, pagePath, pageDetails, story } from '../src/pages.ts'
 import { parseMixHash } from '../src/links.ts'
 
 test.skip(process.env.EMBERFALL_URL?.startsWith('file:') === true, 'Hosted site only')
@@ -64,6 +64,7 @@ test('search and agent resources agree with the player and use real HTTP status 
     const md = await (await get(markdownPath(id))).text()
     expect(guide).toContain(origin + markdownPath(id))
     expect(md).toContain(page.scene?.name ?? 'Emberfall')
+    if (id === 'about') expect(md).toContain(story.join('\n\n'))
     expect(html).toContain('rel="canonical" href="' + origin + path + '"')
     expect(html).toContain('name="description" content="' + page.description + '"')
     expect(html).toContain('rel="alternate" type="text/markdown" href="' + markdownPath(id) + '"')
@@ -110,6 +111,7 @@ test.describe('without JavaScript', () => {
     await expect(page.getByRole('main')).toContainText('JavaScript')
     await page.getByRole('link', { name: 'All of Emberfall' }).click()
     await page.getByRole('link', { name: 'About Emberfall' }).click()
+    await expect(page.locator('.about-story p')).toHaveText(story)
     await expect(page.getByRole('link', { name: 'Hal Shin', exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'Back to player' }).click()
     await expect(page.getByRole('main')).toContainText('13 scenes')

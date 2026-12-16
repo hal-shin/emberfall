@@ -1226,6 +1226,8 @@ test('About opens directly, credits Hal Shin and Overseed AI and keeps the photo
   await page.goto(file ? url + '#about' : '/about', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'About Emberfall' })).toBeVisible()
   await expect(page).toHaveTitle('About Emberfall · Hal Shin & Overseed AI')
+  await expect(page.locator('.about-story')).toContainText(/neural network.*32,768.*on your device/i)
+  await expect(page.locator('.about-story')).toContainText(/Tokyo Rain.*patter/)
   await expect(page.locator('.controls')).toHaveAttribute('inert', '')
   const portrait = page.locator('.creator img')
   await portrait.evaluate((el: HTMLImageElement) => el.decode())
@@ -1325,6 +1327,7 @@ test('About keeps every contact reachable across phone rotation and TV sizes', a
     })
     expect(failures, width + '×' + height).toEqual([])
     await expect(page.getByRole('link', { name: 'Email' })).toBeInViewport()
+    await expect(page.getByRole('button', { name: /Player guide/ })).toBeInViewport()
   }
 })
 

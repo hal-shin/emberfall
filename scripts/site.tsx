@@ -168,7 +168,7 @@ function markdown(id: PageId) {
       '# About Emberfall\n\n' +
       credit +
       '\n\n' +
-      story +
+      story.join('\n\n') +
       '\n\n' +
       profiles.map(([, label, url]) => '- [' + label + '](' + url + ')').join('\n') +
       '\n\n[Open About for the offline download](' +
@@ -262,7 +262,7 @@ write(
     origin +
     '/catalog.json) — Scene IDs, default layers, visual styles and direct mix links.\n- [About](' +
     origin +
-    '/about.md) — Creator, studio and offline use.' +
+    '/about.md) — How the neural network guides motion and sound, creator credits and offline use.' +
     '\n\n## Scenes\n\n' +
     scenes
       .map(

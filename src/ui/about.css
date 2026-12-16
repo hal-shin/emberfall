@@ -83,6 +83,9 @@
   text-wrap: pretty;
   margin-top: 19px;
 }
+.about-story p + p {
+  margin-top: 0.65em;
+}
 .creator {
   display: flex;
   align-items: center;
@@ -162,9 +165,21 @@
     background: #ffffff12;
   }
 }
-@media (max-height: 720px) {
+@media (max-height: 800px) {
   .about-content {
-    padding-block: 22px 36px;
+    padding-block: 16px;
+  }
+  .about-story {
+    margin-top: 14px;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .creator {
+    margin-block: 22px 12px;
+  }
+  .about-actions {
+    margin-top: 16px;
+    padding-top: 10px;
   }
 }
 @media (max-width: 760px), (max-aspect-ratio: 4/5) {
@@ -237,14 +252,20 @@
   }
 }
 @media (max-width: 375px) {
+  .about-story {
+    font-size: clamp(14px, 2.4vh, 16px);
+    line-height: 1.4;
+  }
   .creator h2 {
     font-size: 20px;
   }
   .creator p {
     font-size: 14px;
   }
-  .profiles {
-    grid-template-columns: repeat(2, 1fr);
+  .profiles a {
+    gap: 6px;
+    padding-inline: 6px;
+    font-size: 13px;
   }
   .about-actions {
     margin-top: 8px;
@@ -254,7 +275,11 @@
     font-size: 13px;
   }
   .creator {
-    margin-block: 16px 8px;
+    margin-block: 12px 6px;
+  }
+  .creator img {
+    width: 52px;
+    height: 52px;
   }
 }
 @media (hover: none) and (pointer: coarse) {
@@ -295,7 +320,10 @@
     grid-column: 1;
     margin-top: 8px;
     font-size: 14px;
-    line-height: 1.45;
+    line-height: 1.35;
+  }
+  .about-story p + p {
+    margin-top: 0.45em;
   }
   .creator {
     grid-area: 1 / 2;
@@ -317,6 +345,7 @@
     grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
     gap: 0;
     margin-top: 8px;
+    align-self: start;
   }
   .profiles a {
     font-size: 14px;
@@ -327,6 +356,29 @@
     grid-column: 1/-1;
     margin-top: 7px;
     padding-top: 4px;
+  }
+}
+@media (min-width: 540px) and (max-height: 359px) {
+  #about .about-story {
+    grid-row: 2 / 4;
+    margin-top: 4px;
+  }
+  .about-actions {
+    grid-area: 3 / 2;
+    display: grid;
+    grid-template-columns: auto auto;
+    margin-top: 2px;
+    padding-top: 2px;
+    gap: 0;
+  }
+  .about-actions .text-link {
+    white-space: normal;
+    text-align: left;
+    text-wrap: balance;
+    font-size: 13px;
+  }
+  .about-actions .guide-keys {
+    display: none;
   }
 }
 .reading .about-page {

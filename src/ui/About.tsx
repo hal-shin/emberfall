@@ -54,7 +54,11 @@ export function About() {
       <MotionButton />
       <div className="about-content">
         <h1 id="about-title">About Emberfall</h1>
-        <p className="about-story">{story}</p>
+        <div className="about-story">
+          {story.map((paragraph) => (
+            <p key={paragraph}>{paragraph}</p>
+          ))}
+        </div>
 
         <div className="creator">
           <img src={asset('/art/hal-shin.jpg')} width="80" height="80" alt="" />
