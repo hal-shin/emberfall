@@ -8,9 +8,9 @@ A full-screen ambience player for a TV, a second monitor, or a quiet corner of y
 
 ## Start listening
 
-Run `docker compose up --build` and open [Emberfall](http://localhost:4187). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
+Open [Emberfall](https://emberfall.overseed.ai/). Press **Play with sound** to start listening. After about six seconds, the controls fade out. Tap once or move the pointer to bring them back.
 
-Select the **Emberfall** wordmark to open [About Emberfall](http://localhost:4187/about). The current scene keeps playing while you browse Hal’s links. **Back to player** or **Esc** returns to the same mix. Press **?** for the player guide.
+Select the **Emberfall** wordmark to open [About Emberfall](https://emberfall.overseed.ai/about). The current scene keeps playing while you browse Hal’s links. **Back to player** or **Esc** returns to the same mix. Press **?** for the player guide.
 
 For a trip or a screen without a server, click the **Emberfall** wordmark and choose **Download for offline use**. Open the downloaded HTML file in a modern browser. The complete player, model, fonts, paintings, and sound engine are inside. No account, API key, subscription, or internet connection is needed during playback.
 
@@ -28,33 +28,33 @@ For a trip or a screen without a server, click the **Emberfall** wordmark and ch
 
 Press **V** to open the picker. With a style in focus, the arrow keys move between previews and Enter applies one. The scene and the sound continue while you compare.
 
-| [Realistic](http://localhost:4187/#tokyo/natural) | [Van Gogh](http://localhost:4187/#tokyo/oil) | [Pixel art](http://localhost:4187/#tokyo/pixel) |
+| [Realistic](https://emberfall.overseed.ai/#tokyo/natural) | [Van Gogh](https://emberfall.overseed.ai/#tokyo/oil) | [Pixel art](https://emberfall.overseed.ai/#tokyo/pixel) |
 | --- | --- | --- |
 | ![Tokyo Rain](public/thumbs/tokyo-natural.webp) | ![Tokyo in oils](public/thumbs/tokyo-oil.webp) | ![Pixel skyline](public/thumbs/tokyo-pixel.webp) |
-| **[Woodblock](http://localhost:4187/#tokyo/wood)** | **[Watercolor](http://localhost:4187/#tokyo/wash)** | **[Paper cut](http://localhost:4187/#tokyo/paper)** |
+| **[Woodblock](https://emberfall.overseed.ai/#tokyo/wood)** | **[Watercolor](https://emberfall.overseed.ai/#tokyo/wash)** | **[Paper cut](https://emberfall.overseed.ai/#tokyo/paper)** |
 | ![Indigo woodblock print](public/thumbs/tokyo-wood.webp) | ![Washed ink and color](public/thumbs/tokyo-wash.webp) | ![Layered paper](public/thumbs/tokyo-paper.webp) |
-| **[Neon](http://localhost:4187/#tokyo/neon)** | **[Stained glass](http://localhost:4187/#tokyo/glass)** | **[Film noir](http://localhost:4187/#tokyo/noir)** |
+| **[Neon](https://emberfall.overseed.ai/#tokyo/neon)** | **[Stained glass](https://emberfall.overseed.ai/#tokyo/glass)** | **[Film noir](https://emberfall.overseed.ai/#tokyo/noir)** |
 | ![Electric night](public/thumbs/tokyo-neon.webp) | ![Leaded glass](public/thumbs/tokyo-glass.webp) | ![Black and white film](public/thumbs/tokyo-noir.webp) |
 
 ### Try a scene
 
-Each scene has a direct link, such as [/scenes/midnight-library](http://localhost:4187/scenes/midnight-library) or [/scenes/corner-cafe](http://localhost:4187/scenes/corner-cafe). The shorter links below also work in the offline file. On a different host, append the same fragment to that address.
+Each scene has a direct link, such as [/scenes/midnight-library](https://emberfall.overseed.ai/scenes/midnight-library) or [/scenes/corner-cafe](https://emberfall.overseed.ai/scenes/corner-cafe). The shorter links below also work in the offline file. On a different host, append the same fragment to that address.
 
 | Scene                                             | When the controls are visible                                                                  |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [Lakeside Fire](http://localhost:4187/#alpine)    | Tap the logs for sparks or the sky for a meteor.                                               |
-| [Tokyo Rain](http://localhost:4187/#tokyo)        | Tap the skyline to call a train. Keep city traffic in the mix to hear it pass.                 |
-| [Stone Hearth](http://localhost:4187/#hearth/oil) | Stoke a painted fire. Try [Pixel art](http://localhost:4187/#hearth/pixel) for a quieter glow. |
-| [Midnight Library](http://localhost:4187/#library) | Touch the book to turn a page. Watch dust rise in the light of the reading lamp. |
-| [Corner Café](http://localhost:4187/#cafe)         | Tap the cup to stir the steam, or the window to send a drop sliding down the glass. |
-| [Sleeper Train](http://localhost:4187/#train)      | Tap the window to cross a bridge. The wheels echo as the lamps go by. |
-| [Amalfi Sunset](http://localhost:4187/#coast)     | Touch the sea and watch the sunset reflection break apart.                                     |
-| [Fern Hollow](http://localhost:4187/#forest)      | Shake leaves loose above the waterfall.                                                        |
-| [Northern Lights](http://localhost:4187/#aurora)  | Send a shooting star over the fjord.                                                           |
-| [Kyoto Spring](http://localhost:4187/#sakura)     | Release petals from the canopy or draw ripples on the pond.                                    |
-| [First Snow](http://localhost:4187/#snow)         | Stir up a flurry.                                                                              |
-| [Blue Drift](http://localhost:4187/#jellies)      | Light up plankton near the jellyfish.                                                          |
-| [Stardust](http://localhost:4187/#galaxy)         | Tap the nebula for a shooting star.                                                            |
+| [Lakeside Fire](https://emberfall.overseed.ai/#alpine)    | Tap the logs for sparks or the sky for a meteor.                                               |
+| [Tokyo Rain](https://emberfall.overseed.ai/#tokyo)        | Tap the skyline to call a train. Keep city traffic in the mix to hear it pass.                 |
+| [Stone Hearth](https://emberfall.overseed.ai/#hearth/oil) | Stoke a painted fire. Try [Pixel art](https://emberfall.overseed.ai/#hearth/pixel) for a quieter glow. |
+| [Midnight Library](https://emberfall.overseed.ai/#library) | Touch the book to turn a page. Watch dust rise in the light of the reading lamp. |
+| [Corner Café](https://emberfall.overseed.ai/#cafe)         | Tap the cup to stir the steam, or the window to send a drop sliding down the glass. |
+| [Sleeper Train](https://emberfall.overseed.ai/#train)      | Tap the window to cross a bridge. The wheels echo as the lamps go by. |
+| [Amalfi Sunset](https://emberfall.overseed.ai/#coast)     | Touch the sea and watch the sunset reflection break apart.                                     |
+| [Fern Hollow](https://emberfall.overseed.ai/#forest)      | Shake leaves loose above the waterfall.                                                        |
+| [Northern Lights](https://emberfall.overseed.ai/#aurora)  | Send a shooting star over the fjord.                                                           |
+| [Kyoto Spring](https://emberfall.overseed.ai/#sakura)     | Release petals from the canopy or draw ripples on the pond.                                    |
+| [First Snow](https://emberfall.overseed.ai/#snow)         | Stir up a flurry.                                                                              |
+| [Blue Drift](https://emberfall.overseed.ai/#jellies)      | Light up plankton near the jellyfish.                                                          |
+| [Stardust](https://emberfall.overseed.ai/#galaxy)         | Tap the nebula for a shooting star.                                                            |
 
 **Pause motion** freezes the picture independently of the sound. Emberfall remembers your choice. With reduced motion enabled on the device, each visit starts still. You can resume gentle motion for this visit. Interactive bursts and lightning stay off. The first tap when controls are hidden only reveals the controls.
 
@@ -127,7 +127,7 @@ The ordinary suite starts and stops its own preview server on port 4193 unless `
 
 ### Site audits
 
-The [release audit](docs/audit.md) covers the home server, load times, search and agent discovery, keyboard operation, contrast and the offline player.
+The [release audit](docs/audit.md) covers the public site, the home server, load times, search and agent discovery, keyboard operation, contrast and the offline player.
 
 Run `pnpm audit:site` against the built Docker site on port 4187. Lighthouse launches a clean Chrome profile for each mobile and desktop run. It checks performance, accessibility, best practices, SEO and Agentic Browsing on the player and About page. To check another deployment or repeat a run, use `EMBERFALL_URL=http://localhost:4187 AUDIT_RUNS=3 pnpm audit:site / /about`. Reports and a machine-readable summary land in `.work/audit/`. Compare the same address and device profile across runs. An HTTP-only LAN deployment incurs the two HTTPS deductions.
 
@@ -147,7 +147,41 @@ pnpm test
 
 ## Hosting
 
-Docker Compose serves a single static Nginx container with a health check. There is no database. The default address is `127.0.0.1:4187`. Stop with Ctrl+C. On a trusted home network, run `EMBERFALL_BIND=0.0.0.0 docker compose up --build` and open the host’s address on the other device. Set `EMBERFALL_PORT` to change the port.
+### Public site
+
+[emberfall.overseed.ai](https://emberfall.overseed.ai/) runs on Cloudflare Workers with Static Assets. The [Wrangler configuration](deploy/cloudflare/wrangler.json) sets the public hostname and the build uses it for canonical URLs. The public site and the home player have separate deployments. A Git push alone updates neither.
+
+Build from the project root with Docker running. The publisher has its own pinned tooling so the home image stays small.
+
+```sh
+pnpm --dir deploy/cloudflare install --frozen-lockfile
+pnpm build:public
+pnpm --dir deploy/cloudflare exec wrangler deploy --dry-run
+```
+
+The Docker `site` target exports the same files as the home build with the public origin. Only `.work/cloudflare/assets` is served. The [build script](deploy/cloudflare/build.mjs) splits the standalone HTML file into 20 MiB pieces to fit [Cloudflare’s asset limit](https://developers.cloudflare.com/workers/platform/limits/). The Worker streams those parts in order from the same release when someone downloads `/Emberfall.html`. A normal visit skips the download. The HTML response headers prevent automatic markup changes that conflict with the player’s script policy.
+
+For a release, use a shell with the Overseed AI account’s `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` set only for Wrangler. Confirm the account, note the current version for rollback and deploy. Cloudflare manages DNS and TLS for this hostname.
+
+```sh
+pnpm --dir deploy/cloudflare exec wrangler whoami
+pnpm --dir deploy/cloudflare exec wrangler deployments list
+pnpm --dir deploy/cloudflare exec wrangler deploy
+```
+
+Verify the site from the project root. The final test downloads the full offline player and opens it without network access.
+
+```sh
+export EMBERFALL_URL=https://emberfall.overseed.ai
+pnpm exec playwright test --project chrome tests/discovery.spec.ts
+pnpm exec playwright test --project chrome -g 'live silent preview|portable file that works'
+```
+
+If a release fails, restore the previous version with `pnpm --dir deploy/cloudflare exec wrangler rollback <version-id>` and reconcile the source before publishing again.
+
+### Home version
+
+Run `docker compose up --build` and open [the local player](http://localhost:4187/). Docker Compose serves a single static Nginx container with a health check. There is no database. The default address is `127.0.0.1:4187`. Stop with Ctrl+C. On a trusted home network, run `EMBERFALL_BIND=0.0.0.0 docker compose up --build` and open the host’s address on the other device. Set `EMBERFALL_PORT` to change the port.
 
 Set `EMBERFALL_ORIGIN` to the full origin at **build time** for deployments, for example `EMBERFALL_ORIGIN=https://example.org docker compose build`. Change it and rebuild if the host moves. It determines the canonical and social links, structured data, sitemap and agent resources. Device-to-device mix sharing keeps using the address the listener opened. No library entries or personal settings are written to the generated site.
 
