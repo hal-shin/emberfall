@@ -2,12 +2,23 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown, Plus, RotateCcw, SunMedium, X } from 'lucide-react'
 import { sceneById, styleIds, styles, thumbnail } from '../catalog.ts'
 import { listeningNotes, summary } from '../pages.ts'
-import { activeMix, defaults, get, set, updateMix, usePlayer, type Panel } from '../state.ts'
+import { effects, triggerEffect } from '../engine/effects.ts'
+import {
+  activeMix,
+  defaults,
+  get,
+  motionPaused,
+  set,
+  updateMix,
+  usePlayer,
+  type Panel,
+} from '../state.ts'
 import { setSleep } from '../player.ts'
 import { Fader, IconButton, Remaining, Switch } from './primitives.tsx'
 import { Mixer } from './Mixer.tsx'
 import { OfflineDownload } from './About.tsx'
 import { Library } from './Saved.tsx'
+import { usePanelFocus } from './focus.ts'
 import { pixelSizes } from '../engine/pixels.ts'
 
 // Keep TV remote arrows in the gallery while a swatch has focus. Moving
@@ -134,6 +145,7 @@ function Visuals() {
 function TimerPanel() {
   const { timer, burnDown, keepAwake } = usePlayer()
   const [custom, change] = useState('')
+  const focusAfter = usePanelFocus()
   const minutes = Number(custom)
   const canStayAwake = 'wakeLock' in navigator
   return (
@@ -149,7 +161,13 @@ function TimerPanel() {
               <Plus size={16} />
               15 min
             </button>
-            <button className="action danger" onClick={() => setSleep(0)}>
+            <button
+              className="action danger"
+              onClick={() => {
+                focusAfter('preset-15')
+                setSleep(0)
+              }}
+            >
               Turn off
             </button>
           </div>
@@ -158,7 +176,7 @@ function TimerPanel() {
         <>
           <div className="timer-grid">
             {[15, 30, 45, 60, 90, 120].map((n) => (
-              <button className="action" key={n} onClick={() => setSleep(n)}>
+              <button className="action" data-focus={'preset-' + n} key={n} onClick={() => setSleep(n)}>
                 {n} min
               </button>
             ))}
@@ -222,7 +240,9 @@ function TimerPanel() {
 }
 
 function Help() {
-  const scene = usePlayer((s) => s.scene)
+  const state = usePlayer()
+  const { scene, shortcuts } = state
+  const actions = state.reduced || motionPaused(state) ? [] : effects[scene]
   return (
     <>
       <button className="text-link accent" onClick={() => set({ panel: 'about' })}>
@@ -235,14 +255,40 @@ function Help() {
         <SunMedium />
         <div>
           <p>Controls fade during playback. Move your pointer or tap the scene to bring them back.</p>
-          {!matchMedia('(prefers-reduced-motion: reduce)').matches && (
-            <p className="scene-tip">{sceneById(scene).hint}</p>
-          )}
+          {actions.length > 0 && <p className="scene-tip">{sceneById(scene).hint}</p>}
         </div>
       </div>
+      {actions.length > 0 && (
+        <div className="scene-actions">
+          {actions.map(([label], index) => (
+            <button
+              key={label}
+              type="button"
+              className="action"
+              onClick={() => {
+                set({ panel: null })
+                triggerEffect(index)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <OfflineDownload />
       <div className="rule" />
       <h3>Keyboard shortcuts</h3>
+      <div className="setting">
+        <div>
+          <strong>Single-key shortcuts</strong>
+          <p>Turn off letter keys and ? for speech input. Open this guide from About at any time.</p>
+        </div>
+        <Switch
+          label="Single-key shortcuts"
+          checked={shortcuts}
+          onChange={(shortcuts) => set({ shortcuts })}
+        />
+      </div>
       <dl className="keys">
         {[
           ['Play or pause', 'Space'],
@@ -256,15 +302,19 @@ function Help() {
           ['Library', 'B'],
           ['Hide controls', 'H'],
           ['Full screen', 'F'],
+          ['Player guide', '?'],
+          ...actions.map(([label], index) => [label, index ? 'Shift + I' : 'I']),
           ['Close', 'Esc'],
-        ].map(([label, key]) => (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd>
-              <kbd>{key}</kbd>
-            </dd>
-          </div>
-        ))}
+        ]
+          .filter(([, key]) => shortcuts || ['Space', '← →', '↑ ↓', 'Esc'].includes(key))
+          .map(([label, key]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>
+                <kbd>{key}</kbd>
+              </dd>
+            </div>
+          ))}
       </dl>
     </>
   )
@@ -288,11 +338,16 @@ export function PanelView({ panel }: { panel: Exclude<Panel, 'about'> }) {
     const active = document.activeElement
     const selected = target?.querySelector<HTMLButtonElement>('.style-choice[aria-pressed="true"]')
     if (selected) selected.focus({ preventScroll: true })
-    else if (active?.matches(':focus-visible') || active === document.body)
-      target?.focus({ preventScroll: true })
+    else target?.focus({ preventScroll: true })
     return () => {
-      if (!get().panel && active instanceof HTMLElement && active !== document.body)
-        active.focus({ preventScroll: true })
+      if (get().panel || get().hidden) return
+      const previous = active instanceof HTMLElement && active.isConnected && active !== document.body
+      if (previous) active.focus({ preventScroll: true })
+      else {
+        // Making the backdrop inert can blur its trigger before this effect runs.
+        const trigger = panel === 'help' ? '.brand' : 'button[data-panel="' + panel + '"][aria-expanded]'
+        document.querySelector<HTMLElement>(trigger)?.focus({ preventScroll: true })
+      }
     }
   }, [panel])
 
@@ -301,9 +356,26 @@ export function PanelView({ panel }: { panel: Exclude<Panel, 'about'> }) {
       ref={root}
       className={'panel panel-' + panel}
       role="dialog"
+      aria-modal="true"
       aria-labelledby="panel-title"
       tabIndex={-1}
       onKeyDown={(event) => {
+        // Some TV and WebKit browsers send arrow keys to the outer dialog
+        // without scrolling its inner reading area.
+        if (
+          panel === 'help' &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          (event.key === 'ArrowDown' || event.key === 'ArrowUp')
+        ) {
+          const content = event.currentTarget.querySelector('.panel-inner')
+          if (content && content.scrollHeight > content.clientHeight) {
+            event.preventDefault()
+            content.scrollBy(0, event.key === 'ArrowDown' ? 46 : -46)
+          }
+          return
+        }
         if (event.key !== 'Tab') return
         const nodes = event.currentTarget.querySelectorAll<HTMLElement>(
           'button:not(:disabled),input:not(:disabled),select,a[href],[tabindex="0"]',

@@ -1,0 +1,276 @@
+import { chromium } from '@playwright/test'
+import { AxeBuilder } from '@axe-core/playwright'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { sample } from './glyphs.mjs'
+
+// Isolate the part of the interface under test. Text on the background
+// canvas is measured across all styles in contrast.mjs.
+async function panelColors(page, incomplete) {
+  const candidates = incomplete
+    .filter((rule) => rule.id === 'color-contrast')
+    .flatMap((rule) => rule.nodes.map((n) => n.target[0]))
+  const targets = await page.evaluate((selectors) => {
+    const scroll = document.querySelector('.panel-inner, .about-page')
+    if (!scroll) return null
+    const nodes = []
+    for (const selector of selectors) {
+      const el = document.querySelector(selector)
+      if (el?.closest('.panel,.about-page') && !el.closest('button:disabled')) nodes.push(selector)
+    }
+    const stops = [0]
+    while (stops.at(-1) + scroll.clientHeight < scroll.scrollHeight) {
+      if (scroll.clientHeight < 32) throw Error('Scrollable area too short')
+      stops.push(stops.at(-1) + scroll.clientHeight - 24)
+    }
+    return { nodes, stops }
+  }, candidates)
+  if (!targets) return []
+  const covered = new Map()
+  for (const stop of targets.stops) {
+    await page.evaluate((y) => {
+      document.querySelector('.panel-inner, .about-page').scrollTop = y
+    }, stop)
+    const parts = await sample(page, targets.nodes)
+    for (const p of parts) {
+      const existing = covered.get(p.selector)
+      if (!existing || (p.count && (!existing.count || existing.min > p.min))) covered.set(p.selector, p)
+    }
+  }
+  return [...covered.values()]
+}
+
+const base = new URL(process.env.EMBERFALL_URL || 'http://127.0.0.1:4187/').origin
+const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa', 'best-practice']
+const dir = '.work/audit/' + new URL(base).host.replace(':', '-')
+await mkdir(dir, { recursive: true })
+const output = dir + '/accessibility.json'
+const browser = await chromium.launch({
+  channel: process.env.EMBERFALL_CHROMIUM ? 'chromium' : 'chrome',
+  args: ['--enable-unsafe-swiftshader'],
+})
+const results = {
+  base,
+  timestamp: new Date().toISOString(),
+  browser: browser.version(),
+  tags,
+  scans: [],
+  pageErrors: [],
+}
+const openPanel = (page, name) => page.locator(`button[data-panel="${name}"][aria-expanded]`).click()
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+async function createPreset(p) {
+  await openPanel(p, 'library')
+  await button(p, 'Save current').click()
+  await p.locator('#mix-name').fill('Audit preset')
+  await button(p, 'Save mix').click()
+}
+
+const variants = [
+  ['Player preview', '/', null, '.tile[aria-current="true"]'],
+  [
+    'Player playing',
+    '/',
+    (p) => button(p, 'Play with sound').press('Enter'),
+    '.transport [aria-label="Pause"]',
+  ],
+  ['Motion paused', '/', (p) => button(p, 'Pause motion').press('Enter'), '.player[data-still="true"]'],
+  ['Direct About', '/about', null, '.about-page'],
+  ['In-player About', '/', (p) => p.locator('.brand').press('Enter'), '.about-page'],
+  ['Sound mixer', '/', (p) => openPanel(p, 'mix'), '.panel-mix .layer'],
+  [
+    'Sound picker',
+    '/',
+    async (p) => {
+      await openPanel(p, 'mix')
+      await button(p, 'Add sound').click()
+    },
+    '.sound-option',
+  ],
+  [
+    'Undo removal',
+    '/',
+    async (p) => {
+      await openPanel(p, 'mix')
+      await button(p, 'Remove Night insects').click()
+    },
+    '.undo-row',
+  ],
+  [
+    'Mixer save form',
+    '/',
+    async (p) => {
+      await openPanel(p, 'mix')
+      await button(p, 'Save mix').click()
+    },
+    '#mix-name',
+  ],
+  ['Empty library', '/', (p) => openPanel(p, 'library'), '.panel-library .muted-copy'],
+  [
+    'Library save form',
+    '/',
+    async (p) => {
+      await openPanel(p, 'library')
+      await button(p, 'Save current').click()
+    },
+    '#mix-name',
+  ],
+  [
+    'Populated library',
+    '/',
+    async (p) => {
+      await button(p, 'Add to favorites').click()
+      await createPreset(p)
+    },
+    '.saved-choice',
+  ],
+  [
+    'Delete confirmation',
+    '/',
+    async (p) => {
+      await createPreset(p)
+      await button(p, 'Delete Audit preset').click()
+    },
+    '.remove-confirm',
+  ],
+  [
+    'Library edit form',
+    '/',
+    async (p) => {
+      await createPreset(p)
+      await button(p, 'Edit Audit preset').click()
+    },
+    '#mix-name',
+  ],
+  [
+    'Share',
+    '/',
+    async (p) => {
+      await openPanel(p, 'library')
+      await button(p, 'Share current mix').click()
+    },
+    '.share input',
+  ],
+  ['Inactive timer', '/', (p) => openPanel(p, 'timer'), '.timer-grid'],
+  [
+    'Active timer',
+    '/',
+    async (p) => {
+      await openPanel(p, 'timer')
+      await button(p, '15 min').click()
+      await openPanel(p, 'timer')
+    },
+    '.active-timer',
+  ],
+  ['Style', '/', (p) => openPanel(p, 'style'), '.style-choice'],
+  [
+    'Pixel style',
+    '/',
+    async (p) => {
+      await openPanel(p, 'style')
+      await p.locator('.style-choice').filter({ hasText: /pixel/i }).click()
+    },
+    '.pixel-size',
+  ],
+  ['Help', '/', (p) => p.keyboard.press('?'), '.panel-help .keys'],
+  [
+    'Shortcuts off',
+    '/',
+    async (p) => {
+      await p.keyboard.press('?')
+      await p.getByRole('switch', { name: 'Single-key shortcuts' }).press('Space')
+    },
+    '.panel-help [aria-checked="false"]',
+  ],
+]
+const profiles = [
+  { name: 'Desktop', width: 1280, height: 800, reducedMotion: 'no-preference', variants },
+  { name: '320px', width: 320, height: 568, reducedMotion: 'no-preference', variants },
+  {
+    name: 'Reduced motion',
+    width: 1280,
+    height: 800,
+    reducedMotion: 'reduce',
+    variants: variants.filter(([name]) =>
+      ['Player preview', 'Direct About', 'Style', 'Help'].includes(name),
+    ),
+  },
+]
+const selectReport = ({ id, impact, tags, nodes }) => ({
+  id,
+  impact,
+  tags,
+  nodes: nodes.map(({ target, failureSummary, any, all, none }) => ({
+    target,
+    failureSummary,
+    checks: [...any, ...all, ...none].map(({ id, data, message }) => ({ id, data, message })),
+  })),
+})
+try {
+  for (const { name: profile, width, height, reducedMotion, variants: selected } of profiles) {
+    for (const [name, path, setup, ready] of selected) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion })
+      const page = await context.newPage()
+      page.setDefaultTimeout(8000)
+      page.on('pageerror', (error) => results.pageErrors.push({ profile, name, message: error.message }))
+      try {
+        const response = await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+        if (response?.status() !== 200) throw Error('Unexpected HTTP status ' + response?.status())
+        await page.locator('.stage[aria-busy="false"]').waitFor({ state: 'attached' })
+        await setup?.(page)
+        await page.locator(ready).first().waitFor({ state: 'visible' })
+        await page.evaluate(() => document.fonts.ready)
+        await page.evaluate(() =>
+          Promise.allSettled(
+            document
+              .getAnimations()
+              .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+              .map((a) => a.finished),
+          ),
+        )
+        const audit = await new AxeBuilder({ page }).withTags(tags).analyze()
+        const { url, testEngine, violations, incomplete, passes, inapplicable } = audit
+        const contrast = await panelColors(page, incomplete)
+        results.scans.push({
+          contrast,
+          profile,
+          name,
+          url,
+          status: response.status(),
+          testEngine,
+          passes: passes.length,
+          inapplicable: inapplicable.length,
+          violations: violations.map(selectReport),
+          incomplete: incomplete.map(selectReport),
+        })
+        process.stdout.write(
+          `${profile} / ${name}: ${violations.map((r) => r.id + '(' + r.nodes.length + ')').join(' ') || 'clean'}; manual review: ${incomplete.map((r) => r.id + '(' + r.nodes.length + ')').join(' ')}\n`,
+        )
+      } catch (error) {
+        results.scans.push({ profile, name, error: String(error) })
+        process.stderr.write(`${profile} / ${name}: ${error}\n`)
+      } finally {
+        await context.close()
+        await writeFile(output, JSON.stringify(results, null, 2) + '\n')
+      }
+    }
+  }
+} finally {
+  await browser.close()
+}
+const failures = results.scans.filter(
+  (s) => s.error || s.violations.length || s.contrast.some((c) => c.failed || !c.count),
+)
+const manual = results.scans.flatMap((s) => s.incomplete ?? []).flatMap((i) => i.nodes)
+console.log(
+  results.scans.length,
+  'scans,',
+  failures.length,
+  'failed,',
+  results.pageErrors.length,
+  'page errors,',
+  manual.length,
+  'inconclusive axe nodes,',
+  results.scans.flatMap((s) => s.contrast ?? []).length,
+  'panel and About text areas sampled',
+)
+if (failures.length || results.pageErrors.length) process.exitCode = 1

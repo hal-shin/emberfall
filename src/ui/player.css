@@ -142,6 +142,16 @@ img {
 .stage .outgoing.desk {
   transition: none;
 }
+.player[data-still='true'] .stage canvas.desk {
+  transform: none;
+}
+.player[data-still='true'] *,
+.player[data-still='true'] *::before,
+.player[data-still='true'] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
 @media (prefers-reduced-motion: reduce) {
   .stage canvas.desk {
     transform: none;
@@ -190,6 +200,10 @@ img {
 .controls input,
 .controls .reel {
   pointer-events: auto;
+}
+.player:has(.panel) .topbar,
+.player:has(.panel) footer {
+  opacity: 0.58;
 }
 .clear .controls {
   opacity: 0;
@@ -1126,10 +1140,14 @@ h1 {
 .shade:before {
   content: '';
   position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 52% 18% at 100% 4%, #040a149c, transparent),
-    radial-gradient(ellipse 28% 16% at 0 3%, #040a1466, transparent);
+  inset: 0 0 auto;
+  height: calc(var(--top) + 122px);
+  background: linear-gradient(to bottom, #040a1457, #040a148a calc(var(--top) + 38px), transparent);
+}
+@media (min-width: 1100px) {
+  .shade:before {
+    mask-image: linear-gradient(to right, black 23%, #0002 39%, black 56%);
+  }
 }
 .start-hint {
   position: absolute;
@@ -1153,14 +1171,24 @@ h1 {
     display: none;
   }
 }
-@media (max-width: 365px) {
+@media (max-width: 408px) {
   .tools .tool.running svg {
     display: none;
   }
 }
+@media (max-width: 380px) {
+  .topbar .brand-info {
+    display: none;
+  }
+  .tools .tool.running {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
 
 @media (max-height: 689px) and (min-aspect-ratio: 1/1) {
-  .player:has(.panel-style) footer {
+  .player:has(.panel) footer,
+  .player:has(.panel-style, .panel-mix) .topbar {
     visibility: hidden;
   }
 }

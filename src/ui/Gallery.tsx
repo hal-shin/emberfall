@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Heart } from 'lucide-react'
 import { compactTile, scenes, thumbnail } from '../catalog.ts'
 import { activate, audio } from '../player.ts'
 import { sceneHref } from '../links.ts'
-import { activeMix, usePlayer } from '../state.ts'
+import { activeMix, motionPaused, usePlayer } from '../state.ts'
 import { IconButton } from './primitives.tsx'
 
 function LevelMeter() {
@@ -42,6 +42,8 @@ export function Gallery() {
   const { scene, style, favorites, mode, muted, volume, hidden } = state
   const metering =
     !hidden &&
+    !state.panel &&
+    !motionPaused(state) &&
     mode === 'playing' &&
     !muted &&
     !!volume &&
@@ -55,7 +57,7 @@ export function Gallery() {
   const [near, setNear] = useState<Set<string>>(
     () => new Set([scene, ...scenes.slice(0, 3).map((s) => s.id)]),
   )
-  const behavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
+  const behavior = () => (state.reduced || motionPaused(state) ? 'instant' : 'smooth')
 
   function revealScene(motion: ScrollBehavior) {
     const el = row.current!,

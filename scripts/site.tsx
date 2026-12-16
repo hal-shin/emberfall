@@ -210,7 +210,7 @@ for (const id of pageIds) {
   const app = renderToString(<App />)
   const reading =
     id === 'about'
-      ? '<style>.about-actions button{display:none}</style>'
+      ? '<style>.about-page button{display:none}</style>'
       : '<style>#root{display:none}</style>' + renderToStaticMarkup(<ReadingView id={id} />)
   const html = template
     .replace(/<meta name="description" [^>]*>/, '')

@@ -22,12 +22,12 @@ import { mountScreen } from './engine/screen.ts'
 import { aboutHref } from './links.ts'
 import { listeningNotes } from './pages.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
-import { listeningLayers, toggleFavorite, usePlayer } from './state.ts'
+import { listeningLayers, motionPaused, toggleFavorite, usePlayer } from './state.ts'
 import { About } from './ui/About.tsx'
 import { Gallery } from './ui/Gallery.tsx'
 import { hideControls, mountInteraction, toggleFullscreen } from './ui/interaction.ts'
 import { PanelView } from './ui/Panels.tsx'
-import { Fader, IconButton, MuteButton, Remaining } from './ui/primitives.tsx'
+import { Fader, IconButton, MotionButton, MuteButton, Remaining } from './ui/primitives.tsx'
 
 function Stage() {
   const ref = useRef<HTMLDivElement>(null)
@@ -54,7 +54,7 @@ function Stage() {
 }
 
 function Header() {
-  const { panel, timer, fullScreen } = usePlayer()
+  const { panel, timer, fullScreen, shortcuts } = usePlayer()
   return (
     <header className="topbar">
       <a
@@ -81,7 +81,7 @@ function Header() {
           onClick={() => togglePanel('library')}
           aria-label="Library"
           aria-expanded={panel === 'library'}
-          title="Library · B"
+          title={shortcuts ? 'Library · B' : 'Library'}
         >
           <LibraryBig size={19} />
           <span>Library</span>
@@ -93,23 +93,24 @@ function Header() {
           onClick={() => togglePanel('timer')}
           aria-label={timer ? undefined : 'Sleep timer'}
           aria-expanded={panel === 'timer'}
-          title="Sleep timer · T"
+          title={shortcuts ? 'Sleep timer · T' : 'Sleep timer'}
         >
           <Moon size={19} />
           {timer ? <Remaining compact /> : <span>Sleep timer</span>}
         </button>
         <span className="divider" />
+        <MotionButton />
         <IconButton
           label="Hide controls"
           className="hide-controls"
-          title="Hide controls · H"
+          title={shortcuts ? 'Hide controls · H' : 'Hide controls'}
           onClick={hideControls}
         >
           <EyeOff size={20} />
         </IconButton>
         <IconButton
           label={fullScreen ? 'Exit full screen' : 'Full screen'}
-          title={fullScreen ? 'Exit full screen · F' : 'Full screen · F'}
+          title={(fullScreen ? 'Exit full screen' : 'Full screen') + (shortcuts ? ' · F' : '')}
           onClick={toggleFullscreen}
         >
           {fullScreen ? <Minimize size={21} /> : <Maximize size={21} />}
@@ -194,7 +195,7 @@ function Transport() {
 }
 
 function SceneTools() {
-  const { panel, volume, style } = usePlayer()
+  const { panel, volume, style, shortcuts } = usePlayer()
   return (
     <div className="scene-tools">
       <div className="quick-volume">
@@ -204,7 +205,7 @@ function SceneTools() {
       <button
         className="scene-tool sound"
         aria-label="Sounds, open sound mixer"
-        title="Sound mixer · S"
+        title={shortcuts ? 'Sound mixer · S' : 'Sound mixer'}
         data-panel="mix"
         aria-expanded={panel === 'mix'}
         onClick={() => togglePanel('mix')}
@@ -215,7 +216,7 @@ function SceneTools() {
       <button
         className="scene-tool style"
         aria-label={styles[style] + ', visual style'}
-        title="Visual style · V"
+        title={shortcuts ? 'Visual style · V' : 'Visual style'}
         data-panel="style"
         aria-expanded={panel === 'style'}
         onClick={() => togglePanel('style')}
@@ -229,11 +230,13 @@ function SceneTools() {
 }
 
 export default function App() {
+  const frozen = usePlayer(motionPaused)
   const { mode, hidden, panel, message, muted, volume } = usePlayer()
   useEffect(mountPlayer, [])
   useEffect(mountInteraction, [])
   return (
     <main
+      data-still={frozen}
       data-silent={mode !== 'playing' || muted || !volume}
       className={'player' + (hidden ? ' clear' : '') + (mode === 'asleep' ? ' asleep' : '')}
       onDoubleClick={(event) => {
@@ -242,7 +245,7 @@ export default function App() {
       }}
     >
       <Stage />
-      <div className="controls" inert={hidden || panel === 'about'}>
+      <div className="controls" inert={hidden || !!panel}>
         <div className="shade" />
         <Header />
         <footer data-sheet-open={!!panel}>

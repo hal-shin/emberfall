@@ -43,6 +43,7 @@ import {
 import { entryLevel, sounds, type SoundId } from '../catalog.ts'
 import { previewEdit, setVolume } from '../player.ts'
 import { Fader, IconButton, MuteButton, Speaker, Switch } from './primitives.tsx'
+import { usePanelFocus } from './focus.ts'
 import { SaveMix } from './Saved.tsx'
 
 const soundIcons: Record<SoundId, LucideIcon> = {
@@ -97,6 +98,8 @@ export function Mixer() {
   const layers = activeMix(state).layers
   const canSolo = layers.filter((layer) => !layer.muted && layer.level > 0).length > 1
   const [pick, setPick] = useState<number | null>(null)
+  const focusAfter = usePanelFocus()
+  const add = useRef<HTMLButtonElement>(null)
   const back = useRef<HTMLButtonElement>(null)
   const layersNode = useRef<HTMLDivElement>(null)
   const selectedIndex = useRef<number | null>(null)
@@ -107,6 +110,7 @@ export function Mixer() {
       selectedIndex.current = pick
     } else if (selectedIndex.current !== null) {
       const row = layersNode.current?.children[selectedIndex.current]
+      if (!row) add.current?.focus()
       row?.querySelector('button')?.focus({ preventScroll: true })
       row?.scrollIntoView({ block: 'nearest' })
       selectedIndex.current = null
@@ -114,11 +118,6 @@ export function Mixer() {
   }, [pick])
   const [saving, setSaving] = useState(false)
   const [removed, setRemoved] = useState<{ layer: Layer; index: number }>()
-  useEffect(() => {
-    if (!removed) return
-    const timer = window.setTimeout(() => setRemoved(undefined), 6500)
-    return () => clearTimeout(timer)
-  }, [removed])
   useEffect(() => {
     setPick(null)
     setSaving(false)
@@ -189,7 +188,15 @@ export function Mixer() {
       </div>
     )
   }
-  if (saving) return <SaveMix done={() => setSaving(false)} />
+  if (saving)
+    return (
+      <SaveMix
+        done={() => {
+          focusAfter('save')
+          setSaving(false)
+        }}
+      />
+    )
   return (
     <>
       <div className="master-row">
@@ -240,6 +247,7 @@ export function Mixer() {
             <div key={layer.id} className={'layer' + (silent || (solo && !selected) ? ' silent' : '')}>
               <button
                 className="layer-name"
+                data-focus={'layer-' + layer.id}
                 aria-label={'Replace ' + label}
                 title={'Replace ' + label}
                 onClick={() => setPick(i)}
@@ -282,6 +290,7 @@ export function Mixer() {
                 label={'Remove ' + label}
                 onClick={() => {
                   endSolo()
+                  focusAfter('undo')
                   setRemoved({ layer, index: i })
                   updateMix({ layers: layers.filter((_, n) => n !== i) })
                 }}
@@ -297,7 +306,9 @@ export function Mixer() {
           <span>Removed {sounds[removed.layer.id].toLowerCase()}</span>
           <button
             className="text-link accent"
+            data-focus="undo"
             onClick={() => {
+              focusAfter('layer-' + removed.layer.id)
               const next = layers.slice()
               next.splice(removed.index, 0, removed.layer)
               updateMix({ layers: next })
@@ -322,14 +333,14 @@ export function Mixer() {
       </div>
       <div className="panel-actions">
         {layers.length < maxLayers ? (
-          <button className="text-link accent" onClick={() => setPick(layers.length)}>
+          <button ref={add} className="text-link accent" onClick={() => setPick(layers.length)}>
             <Plus size={18} />
             Add sound
           </button>
         ) : (
           <span className="muted-copy">Six layers in use</span>
         )}
-        <button className="action" onClick={() => setSaving(true)}>
+        <button data-focus="save" className="action" onClick={() => setSaving(true)}>
           <BookmarkPlus size={16} />
           Save mix
         </button>

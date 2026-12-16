@@ -4,6 +4,7 @@ import { asset, portable } from '../assets.ts'
 import { profiles, story } from '../pages.ts'
 import { get, set } from '../state.ts'
 import { SocialIcon } from './SocialIcon.tsx'
+import { MotionButton } from './primitives.tsx'
 import './about.css'
 
 export function OfflineDownload() {
@@ -49,6 +50,7 @@ export function About() {
       >
         <ArrowLeft size={19} /> Back to player
       </a>
+      <MotionButton />
       <div className="about-content">
         <h1 id="about-title">About Emberfall</h1>
         <p className="about-story">{story}</p>

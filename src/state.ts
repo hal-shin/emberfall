@@ -34,6 +34,8 @@ type Settings = {
   muted: boolean
   burnDown: boolean
   keepAwake: boolean
+  freeze: boolean
+  shortcuts: boolean
 }
 export type Panel = 'mix' | 'style' | 'timer' | 'library' | 'help' | 'about'
 export type Timer = { start: number; end: number }
@@ -45,6 +47,8 @@ type Session = {
   timer: Timer | null
   hidden: boolean
   fullScreen: boolean
+  reduced: boolean
+  allowMotion: boolean
   rotate: number
   message: string
 }
@@ -59,6 +63,8 @@ const initial: Settings = {
   muted: false,
   burnDown: true,
   keepAwake: true,
+  freeze: false,
+  shortcuts: true,
 }
 export const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(n, max))
 const unit = (value: unknown, fallback: number) =>
@@ -156,6 +162,8 @@ export function parseSettings(json: string | null): Settings {
     result.muted = raw.muted === true
     result.burnDown = raw.burnDown !== false
     result.keepAwake = raw.keepAwake !== false
+    result.freeze = raw.freeze === true
+    result.shortcuts = raw.shortcuts !== false
     return result
   } catch {
     return initial
@@ -182,11 +190,29 @@ export const usePlayer = create<Settings & Session>(() => ({
   mode: 'preview',
   hidden: false,
   fullScreen: false,
+  reduced: false,
+  allowMotion: false,
   rotate: 0,
   message: '',
 }))
 export const get = usePlayer.getState
 export const set = usePlayer.setState
+export const motionPaused = (state: Settings & Session) =>
+  state.mode === 'paused' ||
+  state.mode === 'asleep' ||
+  state.freeze ||
+  (state.reduced && !state.allowMotion)
+
+// Starting motion against a system preference is an explicit, per-visit choice.
+export function toggleMotion() {
+  const state = get()
+  const resume = motionPaused(state)
+  set({
+    mode: state.mode === 'paused' ? 'preview' : state.mode,
+    freeze: !resume,
+    allowMotion: resume && state.reduced,
+  })
+}
 const recipes = Object.fromEntries(sceneIds.map((id) => [id, defaults(id)])) as Record<SceneId, Recipe>
 type MixState = Settings & Pick<Session, 'linked'>
 export const sceneMix = (state: MixState) =>

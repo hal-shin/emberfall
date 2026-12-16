@@ -33,6 +33,17 @@
   outline: none;
   box-shadow: none;
 }
+.about-page .motion-button {
+  position: absolute;
+  z-index: 1;
+  top: var(--top);
+  right: var(--right);
+  background: #040c19c9;
+  border: 1px solid #ffffff42;
+}
+.about-page .motion-button:hover {
+  background: #142033;
+}
 #root[data-page='about'] .about-page {
   animation: none;
 }

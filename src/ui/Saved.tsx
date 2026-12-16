@@ -4,6 +4,7 @@ import { sceneById, styles, thumbnail } from '../catalog.ts'
 import { activeMix, get, notify, set, toggleFavorite, usePlayer, type Preset } from '../state.ts'
 import { activate, play } from '../player.ts'
 import { IconButton } from './primitives.tsx'
+import { usePanelFocus } from './focus.ts'
 import { Share } from './Share.tsx'
 
 export function SaveMix({ entry, done }: { entry?: Preset; done: () => void }) {
@@ -72,13 +73,31 @@ export function Library() {
   const [sharing, share] = useState(false)
   const [editing, edit] = useState<Preset | 'new' | null>(null)
   const [removing, remove] = useState<string | null>(null)
-  if (sharing) return <Share back={() => share(false)} />
-  if (editing) return <SaveMix entry={editing === 'new' ? undefined : editing} done={() => edit(null)} />
+  const focusAfter = usePanelFocus()
+  if (sharing)
+    return (
+      <Share
+        back={() => {
+          focusAfter('share')
+          share(false)
+        }}
+      />
+    )
+  if (editing)
+    return (
+      <SaveMix
+        entry={editing === 'new' ? undefined : editing}
+        done={() => {
+          focusAfter(editing === 'new' ? 'save' : 'edit-' + editing.id)
+          edit(null)
+        }}
+      />
+    )
   return (
     <>
       <div className="group-heading">
         <h3>Saved mixes</h3>
-        <button className="text-link accent small" onClick={() => edit('new')}>
+        <button data-focus="save" className="text-link accent small" onClick={() => edit('new')}>
           <BookmarkPlus size={16} />
           Save current
         </button>
@@ -92,13 +111,26 @@ export function Library() {
         <div className="saved-item" key={p.id}>
           {removing === p.id ? (
             <>
-              <span className="remove-confirm">Delete “{p.name}”?</span>
-              <button className="text-link" onClick={() => remove(null)}>
+              <span id="delete-prompt" className="remove-confirm">
+                Delete “{p.name}”?
+              </span>
+              <button
+                aria-describedby="delete-prompt"
+                data-focus="cancel-delete"
+                className="text-link"
+                onClick={() => {
+                  focusAfter('delete-' + p.id)
+                  remove(null)
+                }}
+              >
                 Cancel
               </button>
               <button
                 className="action danger"
+                aria-describedby="delete-prompt"
                 onClick={() => {
+                  focusAfter('save')
+                  notify('Mix deleted')
                   set({ presets: presets.filter((item) => item.id !== p.id) })
                   remove(null)
                 }}
@@ -124,10 +156,17 @@ export function Library() {
                   </small>
                 </span>
               </button>
-              <IconButton label={'Edit ' + p.name} onClick={() => edit(p)}>
+              <IconButton data-focus={'edit-' + p.id} label={'Edit ' + p.name} onClick={() => edit(p)}>
                 <Pencil size={16} />
               </IconButton>
-              <IconButton label={'Delete ' + p.name} onClick={() => remove(p.id)}>
+              <IconButton
+                data-focus={'delete-' + p.id}
+                label={'Delete ' + p.name}
+                onClick={() => {
+                  focusAfter('cancel-delete')
+                  remove(p.id)
+                }}
+              >
                 <Trash2 size={16} />
               </IconButton>
             </>
@@ -156,8 +195,13 @@ export function Library() {
             </span>
           </button>
           <IconButton
+            data-focus={'remove-' + id}
             label={'Remove ' + sceneById(id).name + ' from favorites'}
-            onClick={() => toggleFavorite(id)}
+            onClick={() => {
+              const next = favorites.find((favorite) => favorite !== id)
+              focusAfter(next ? 'remove-' + next : 'save')
+              toggleFavorite(id)
+            }}
           >
             <Heart size={18} fill="currentColor" />
           </IconButton>
@@ -166,6 +210,7 @@ export function Library() {
       {!window.emberfallAsset && location.protocol !== 'file:' && (
         <div className="panel-actions">
           <button
+            data-focus="share"
             className="text-link accent"
             type="button"
             onClick={() => {

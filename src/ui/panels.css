@@ -808,12 +808,11 @@ h3,
     transform: none;
   }
 }
-@media (hover: none) and (pointer: coarse) {
-  .panel-help .keys,
-  .panel-help .rule,
-  .panel-help h3 {
-    display: none;
-  }
+.panel-help .muted-copy + h3 {
+  margin-top: 18px;
+}
+.panel :is(button, input, a, select) {
+  scroll-margin: 6px;
 }
 .panel-inner:focus-visible {
   outline-offset: -4px;
@@ -833,6 +832,12 @@ h3,
   align-items: center;
   text-decoration: none;
   border-radius: 9px;
+}
+.scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 5px;
 }
 .scene-tip {
   padding-top: 4px;

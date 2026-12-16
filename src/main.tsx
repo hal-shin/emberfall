@@ -7,7 +7,7 @@ import App from './App.tsx'
 import { openLocation } from './links.ts'
 import { readSettings, set } from './state.ts'
 
-set(readSettings())
+set({ ...readSettings(), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches })
 openLocation()
 
 const root = document.getElementById('root')!

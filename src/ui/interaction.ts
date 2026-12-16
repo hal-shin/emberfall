@@ -1,3 +1,4 @@
+import { triggerEffect } from '../engine/effects.ts'
 import { get, set, toggleFavorite, usePlayer, notify } from '../state.ts'
 import { setVolume, step, toggleMute, togglePanel, togglePlayback } from '../player.ts'
 
@@ -80,7 +81,7 @@ export function mountInteraction() {
     if (!fullScreen) reveal()
   }
   function key(e: KeyboardEvent) {
-    if (e.altKey || e.ctrlKey || e.metaKey) return
+    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || e.isComposing) return
     const el = e.target instanceof HTMLElement ? e.target : null
     const { mode, panel, hidden } = get()
     if (mode === 'asleep') {
@@ -97,12 +98,13 @@ export function mountInteraction() {
     // The About page scrolls like a regular document, including on TV remotes.
     if (panel === 'about' && e.key !== '?' && e.key !== 'MediaPlayPause') return
     if (el?.matches('input:not([type=range]),textarea,select,[contenteditable]')) return
-    if (el?.matches('input[type=range]') && e.key.startsWith('Arrow')) return
+    if (e.key.startsWith('Arrow') && (panel || el?.matches('input[type=range]'))) return
+    if (e.key.length === 1 && e.key !== ' ' && !get().shortcuts) return
     if (e.key === 'Tab') {
       reveal()
       return
     }
-    if (e.key === ' ' && el?.matches('button:focus-visible')) return
+    if (e.key === ' ' && (panel || el?.matches('button:focus-visible'))) return
     // TV remotes often send Enter for OK. Leave form and focus activation to the browser.
     if (e.key === 'Enter' && (panel || el?.closest('button, a, input'))) return
     const commands: Record<string, () => void> = {
@@ -115,6 +117,9 @@ export function mountInteraction() {
       arrowdown: () => setVolume(get().volume - 0.05),
       m: toggleMute,
       l: () => toggleFavorite(),
+      i: () => {
+        if (!panel) triggerEffect(e.shiftKey ? 1 : 0)
+      },
       s: () => togglePanel('mix'),
       v: () => togglePanel('style'),
       t: () => togglePanel('timer'),

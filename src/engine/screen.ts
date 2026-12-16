@@ -1,8 +1,9 @@
 import { backdrop, compressedArt, hasPortrait, sceneById, type Style } from '../catalog.ts'
-import { sceneMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
+import { sceneMix, get, motionPaused, notify, set, sleepProgress, usePlayer } from '../state.ts'
 import { audio } from '../player.ts'
 import { makeSoftware } from './fallback.ts'
 import { makeWebGL, type Painter, type View } from './gl.ts'
+import { effects } from './effects.ts'
 import { Motion } from './motion.ts'
 import { pixelGrid } from './pixels.ts'
 
@@ -180,7 +181,7 @@ export function mountScreen(stage: HTMLElement) {
         current?.scene.id === scene && current.tall === tall
           ? current
           : new Motion(sceneById(scene), tall)
-      if (current) beginFade()
+      if (current && !motionPaused(get()) && !reduced.matches) beginFade()
       try {
         painter.switchTo(motion, image, nextStyle)
       } catch (error) {
@@ -221,7 +222,7 @@ export function mountScreen(stage: HTMLElement) {
   function draw(now: number, force = false) {
     if (!current || document.hidden) return
     const state = get()
-    const playing = state.mode === 'playing' || state.mode === 'preview'
+    const playing = !motionPaused(state)
     if (state.mode === 'asleep') return
     const fps =
       style === 'pixel'
@@ -276,22 +277,33 @@ export function mountScreen(stage: HTMLElement) {
     raf = 0
     if (disposed) return
     draw(now)
-    const { mode } = get()
-    if (mode === 'playing' || mode === 'preview') requestFrame()
+    const state = get()
+    if (!motionPaused(state)) requestFrame()
+  }
+
+  function canInteract() {
+    const state = get()
+    return (
+      !motionPaused(state) &&
+      !state.hidden &&
+      !state.panel &&
+      !reduced.matches &&
+      current?.scene.id === state.scene
+    )
+  }
+
+  function effect(event: Event) {
+    if (!current || !canInteract()) return
+    const index = (event as CustomEvent<number>).detail
+    if (index !== 0 && index !== 1) return
+    const point = effects[current.scene.id][index]
+    if (!point) return
+    const [, x, y, portraitY] = point
+    current.interact(x, current.tall ? (portraitY ?? y) : y)
   }
 
   function touch(e: PointerEvent) {
-    const state = get()
-    if (
-      !current ||
-      (state.mode !== 'playing' && state.mode !== 'preview') ||
-      state.hidden ||
-      state.panel ||
-      !e.isPrimary ||
-      e.button !== 0 ||
-      reduced.matches
-    )
-      return
+    if (!current || !canInteract() || !e.isPrimary || e.button !== 0) return
     const bounds = stage.getBoundingClientRect()
     const top = canvas.getBoundingClientRect().top
     current.interact(
@@ -319,6 +331,16 @@ export function mountScreen(stage: HTMLElement) {
   window.addEventListener('resize', layout)
   layout()
   const unsubscribe = usePlayer.subscribe((state, prev) => {
+    if (motionPaused(state) !== motionPaused(prev)) {
+      if (motionPaused(state)) {
+        transition?.cancel()
+        snapshot.width = snapshot.height = 1
+      } else {
+        lastDraw = 0
+        dirty = true
+        requestFrame()
+      }
+    }
     if (state.scene !== prev.scene || state.style !== prev.style) void load()
     if (style === 'pixel' && sceneMix(state).pixelSize !== sceneMix(prev).pixelSize) resize()
     if (
@@ -332,6 +354,10 @@ export function mountScreen(stage: HTMLElement) {
       requestFrame()
     }
   })
+  function motionPreference() {
+    set({ reduced: reduced.matches, allowMotion: false })
+  }
+  reduced.addEventListener('change', motionPreference)
   function visibility() {
     if (document.hidden) {
       cancelAnimationFrame(raf)
@@ -345,7 +371,7 @@ export function mountScreen(stage: HTMLElement) {
   const background = setInterval(() => {
     const state = get()
     if (
-      state.mode === 'paused' &&
+      motionPaused(state) &&
       state.timer &&
       !document.hidden &&
       state.timer.end - Date.now() <= 600_000
@@ -353,11 +379,12 @@ export function mountScreen(stage: HTMLElement) {
       dirty = true
       requestFrame()
     }
-    if (!document.hidden || state.mode !== 'playing' || !current) return
-    // A background tab only needs a slow control signal, no visual rendering.
+    if ((!document.hidden && !motionPaused(state)) || state.mode !== 'playing' || !current) return
+    // Keep generating the weather for audio with the canvas at rest.
     current.advance(0, 0.9)
     audio.weather(current.weather)
   }, 900)
+  window.addEventListener('emberfall-effect', effect)
   stage.addEventListener('pointerdown', touch)
   document.addEventListener('visibilitychange', visibility)
   window.addEventListener('pagehide', pageHide)
@@ -365,11 +392,13 @@ export function mountScreen(stage: HTMLElement) {
   return () => {
     disposed = true
     unsubscribe()
+    reduced.removeEventListener('change', motionPreference)
     observer.disconnect()
     window.removeEventListener('resize', layout)
     clearInterval(background)
     cancelAnimationFrame(raf)
     transition?.cancel()
+    window.removeEventListener('emberfall-effect', effect)
     stage.removeEventListener('pointerdown', touch)
     document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', pageHide)

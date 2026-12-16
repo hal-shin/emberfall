@@ -56,7 +56,7 @@ Each scene has a direct link, such as [/scenes/midnight-library](http://localhos
 | [Blue Drift](http://localhost:4187/#jellies)      | Light up plankton near the jellyfish.                                                          |
 | [Stardust](http://localhost:4187/#galaxy)         | Tap the nebula for a shooting star.                                                            |
 
-Reduced motion slows the picture and disables interactive bursts and lightning. The first tap when controls are hidden only reveals the controls.
+**Pause motion** freezes the picture independently of the sound. Emberfall remembers your choice. With reduced motion enabled on the device, each visit starts still. You can resume gentle motion for this visit. Interactive bursts and lightning stay off. The first tap when controls are hidden only reveals the controls.
 
 ### Another screen
 
@@ -75,7 +75,10 @@ The QR code is generated locally. The settings live after `#` in the URL and nev
 | Sounds, visual style, sleep timer | S, V, T  |
 | Favorite, library                 | L, B     |
 | Hide controls, full screen        | H, F     |
+| Scene interaction, alternate action | I, Shift + I |
 | Help, close                       | ?, Esc   |
+
+Choose **About → Player guide** to turn off single-key shortcuts for speech input, or to use the current scene's actions as buttons. The guide stays available when shortcuts are off.
 
 For a TV browser that sends keyboard events, use **OK** (Enter) to start or pause, **Left** and **Right** to change scenes, and **Up** and **Down** for volume. OK still activates a focused button. The controls enlarge automatically on high-resolution screens.
 
@@ -125,6 +128,8 @@ The ordinary suite starts and stops its own preview server on port 4193 unless `
 ### Site audits
 
 Run `pnpm audit:site` against the built Docker site on port 4187. Lighthouse launches a clean Chrome profile for each mobile and desktop run. It checks performance, accessibility, best practices, SEO and Agentic Browsing on the player and About page. To check another deployment or repeat a run, use `EMBERFALL_URL=http://localhost:4187 AUDIT_RUNS=3 pnpm audit:site / /about`. Reports and a machine-readable summary land in `.work/audit/`. Compare the same address and device profile across runs. An HTTP-only LAN deployment incurs the two HTTPS deductions.
+
+Use `pnpm audit:accessibility` for the axe checks across the player, panels and reduced-motion settings. Use `pnpm audit:contrast` for text over all scene and style combinations on narrow and desktop screens. Both use the same `EMBERFALL_URL` and store detailed results alongside Lighthouse. They exit with an error on violations or incomplete runs. Review axe's inconclusive results separately. A sampled frame cannot represent every moment of a live scene.
 
 ### Retrain the model
 

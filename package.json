@@ -17,7 +17,9 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "playwright test",
     "format": "prettier --write src tests scripts *.config.ts",
-    "audit:site": "node scripts/audit.mjs"
+    "audit:site": "node scripts/audit.mjs",
+    "audit:accessibility": "node scripts/accessibility.mjs",
+    "audit:contrast": "node scripts/contrast.mjs"
   },
   "dependencies": {
     "@fontsource-variable/commissioner": "5.3.1",

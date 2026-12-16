@@ -1,6 +1,6 @@
 import { useEffect, useState, type ButtonHTMLAttributes, type CSSProperties } from 'react'
-import { Volume1, Volume2, VolumeX } from 'lucide-react'
-import { usePlayer } from '../state.ts'
+import { MonitorPause, MonitorPlay, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { motionPaused, toggleMotion, usePlayer } from '../state.ts'
 import { toggleMute } from '../player.ts'
 
 type ActionProps = ButtonHTMLAttributes<HTMLButtonElement> & { label: string }
@@ -58,6 +58,15 @@ export function MuteButton() {
     </IconButton>
   )
 }
+export function MotionButton() {
+  const frozen = usePlayer(motionPaused)
+  const label = frozen ? 'Resume motion' : 'Pause motion'
+  return (
+    <IconButton className="motion-button" label={label} onClick={toggleMotion}>
+      {frozen ? <MonitorPlay size={20} /> : <MonitorPause size={20} />}
+    </IconButton>
+  )
+}
 export function Switch({
   label,
   checked,
@@ -88,10 +97,23 @@ export function Remaining({ compact = false }: { compact?: boolean }) {
   const [now, update] = useState(Date.now)
   useEffect(() => {
     if (!timer) return
-    update(Date.now())
-    const interval = setInterval(() => update(Date.now()), 500)
-    return () => clearInterval(interval)
-  }, [timer])
+    const end = timer.end
+    let pending: ReturnType<typeof setTimeout>
+    function tick() {
+      const time = Date.now()
+      update(time)
+      const remaining = end - time
+      if (remaining <= 0) return
+      // The small timer only changes at minute boundaries, plus the <1 mark.
+      const interval = compact ? 60_000 : 1000
+      if (compact && remaining <= 59_000) return
+      const delay =
+        compact && remaining <= 60_000 ? remaining - 59_000 : remaining % interval || interval
+      pending = setTimeout(tick, delay + 25)
+    }
+    tick()
+    return () => clearTimeout(pending)
+  }, [timer, compact])
   if (!timer) return null
   const sec = Math.max(0, Math.ceil((timer.end - now) / 1000))
   if (compact)
