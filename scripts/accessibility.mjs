@@ -24,15 +24,33 @@ async function reviewColors(page, incomplete) {
     return { nodes, stops }
   }, candidates)
   const covered = new Map()
+  async function measure(selectors) {
+    const parts = await sample(page, selectors)
+    for (const part of parts) {
+      const existing = covered.get(part.selector)
+      if (!existing || (part.count && (!existing.count || existing.min > part.min)))
+        covered.set(part.selector, part)
+    }
+  }
   for (const stop of targets.stops) {
     await page.evaluate((y) => {
       document.querySelector('.panel-inner, .about-page')?.scrollTo({ top: y, behavior: 'instant' })
     }, stop)
-    const parts = await sample(page, targets.nodes)
-    for (const p of parts) {
-      const existing = covered.get(p.selector)
-      if (!existing || (p.count && (!existing.count || existing.min > p.min))) covered.set(p.selector, p)
-    }
+    await measure(targets.nodes)
+  }
+  // Axe can flag labels beyond the visible stretch of the filmstrip. Scroll
+  // just that strip, keeping the player (and its backdrop) in the same place.
+  for (const selector of targets.nodes) {
+    if (covered.get(selector)?.count) continue
+    const moved = await page.evaluate((selector) => {
+      const tile = document.querySelector(selector)?.closest('.tile')
+      const reel = tile?.closest('.reel')
+      if (!reel) return false
+      const left = tile.offsetLeft - (reel.clientWidth - tile.offsetWidth) / 2
+      reel.scrollTo({ left, behavior: 'instant' })
+      return true
+    }, selector)
+    if (moved) await measure(targets.nodes.filter((s) => !covered.get(s)?.count))
   }
   for (const selector of targets.nodes) {
     if (!covered.has(selector)) throw Error('Could not inspect ' + selector)
@@ -68,6 +86,17 @@ async function createPreset(p) {
 
 const variants = [
   ['Player preview', '/', null, '.tile[aria-current="true"]'],
+  [
+    'Scene browser',
+    '/',
+    async (p) => {
+      await button(p, 'Browse scenes').press('Enter')
+      await p.waitForFunction(
+        () => document.querySelector('.scene-browser').getBoundingClientRect().top <= 1,
+      )
+    },
+    '.scene-card img',
+  ],
   [
     'Player playing',
     '/',
@@ -192,7 +221,7 @@ const profiles = [
     height: 800,
     reducedMotion: 'reduce',
     variants: variants.filter(([name]) =>
-      ['Player preview', 'Direct About', 'Style', 'Help'].includes(name),
+      ['Player preview', 'Scene browser', 'Direct About', 'Style', 'Help'].includes(name),
     ),
   },
 ]
@@ -229,7 +258,11 @@ try {
               .map((a) => a.finished),
           ),
         )
-        const audit = await new AxeBuilder({ page }).withTags(tags).analyze()
+        const scanner = new AxeBuilder({ page }).withTags(tags)
+        // The player and its animated backdrop are entirely above this viewport.
+        // Their glyphs are measured separately in the player states.
+        if (name === 'Scene browser') scanner.include('.scene-browser')
+        const audit = await scanner.analyze()
         const { url, testEngine, violations, incomplete, passes, inapplicable } = audit
         const contrast = await reviewColors(page, incomplete)
         results.scans.push({
