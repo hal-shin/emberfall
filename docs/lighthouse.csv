@@ -45,9 +45,51 @@ revision,server,path,device,started_utc,lighthouse,performance,accessibility,bes
 5ad2603,home,/scenes/blue-drift,desktop,2026-12-16T01:16:46.644Z,13.7.0,100,100,78,100,100,260,260,0,0,394437,is-on-https redirects-http
 5ad2603,home,/scenes/stardust,mobile,2026-12-16T01:16:57.130Z,13.7.0,97,100,78,100,100,810,2521.5,21.5,0,354187,largest-contentful-paint is-on-https redirects-http
 5ad2603,home,/scenes/stardust,desktop,2026-12-16T01:17:07.550Z,13.7.0,100,100,78,100,100,260,610.5,0,0,403272,is-on-https redirects-http
-5ad2603,loopback,/,mobile,2026-12-16T01:17:19.238Z,13.7.0,100,100,100,100,100,754.424,754.424,12.5,0,524899,
-5ad2603,loopback,/,desktop,2026-12-16T01:17:29.276Z,13.7.0,100,100,100,100,100,206.117,206.117,0,0,666527,
-5ad2603,loopback,/about,mobile,2026-12-16T01:17:39.371Z,13.7.0,100,100,100,100,100,755.847,755.847,10,0,513862,
-5ad2603,loopback,/about,desktop,2026-12-16T01:17:49.352Z,13.7.0,100,100,100,100,100,205.626,205.626,0,0,611486,
-5ad2603,loopback,/scenes/corner-cafe,mobile,2026-12-16T01:17:59.407Z,13.7.0,100,100,100,100,100,754.627,754.627,4,0,564879,
-5ad2603,loopback,/scenes/corner-cafe,desktop,2026-12-16T01:18:09.494Z,13.7.0,100,100,100,100,100,203.757,203.757,0,0,681343,
+470101e,home,/,mobile,2026-12-16T01:33:54.576Z,13.7.0,100,100,78,100,100,810,810,13,0,525460,is-on-https redirects-http
+470101e,home,/,mobile,2026-12-16T01:34:04.995Z,13.7.0,100,100,78,100,100,810,810,21,0,525460,is-on-https redirects-http
+470101e,home,/,mobile,2026-12-16T01:34:15.440Z,13.7.0,100,100,78,100,100,810,810,18,0,525460,is-on-https redirects-http
+470101e,home,/,desktop,2026-12-16T01:34:25.899Z,13.7.0,100,100,78,100,100,260,260,0,0,667088,is-on-https redirects-http
+470101e,home,/,desktop,2026-12-16T01:34:36.393Z,13.7.0,100,100,78,100,100,260,260,0,0,667088,is-on-https redirects-http
+470101e,home,/,desktop,2026-12-16T01:34:46.870Z,13.7.0,100,100,78,100,100,260,260,0,0,667088,is-on-https redirects-http
+470101e,home,/about,mobile,2026-12-16T01:34:57.328Z,13.7.0,100,100,78,100,100,810,810,9,0,514015,is-on-https redirects-http
+470101e,home,/about,mobile,2026-12-16T01:35:07.683Z,13.7.0,100,100,78,100,100,810,810,9,0,514015,is-on-https redirects-http
+470101e,home,/about,mobile,2026-12-16T01:35:18.095Z,13.7.0,100,100,78,100,100,810,810,10.5,0,514015,is-on-https redirects-http
+470101e,home,/about,desktop,2026-12-16T01:35:28.432Z,13.7.0,100,100,78,100,100,260,260,0,0,611639,is-on-https redirects-http
+470101e,home,/about,desktop,2026-12-16T01:35:38.833Z,13.7.0,100,100,78,100,100,260,260,0,0,611639,is-on-https redirects-http
+470101e,home,/about,desktop,2026-12-16T01:35:49.183Z,13.7.0,100,100,78,100,100,260,260,0,0,611639,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,mobile,2026-12-16T01:35:59.518Z,13.7.0,100,100,78,100,100,810,810,13,0,553741,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,mobile,2026-12-16T01:36:09.944Z,13.7.0,100,100,78,100,100,810,810,12,0,553741,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,mobile,2026-12-16T01:36:20.383Z,13.7.0,100,100,78,100,100,810,810,0.5,0,553741,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,desktop,2026-12-16T01:36:30.783Z,13.7.0,100,100,78,100,100,260,260,0,0,698847,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,desktop,2026-12-16T01:36:41.283Z,13.7.0,100,100,78,100,100,260,260,0,0,698847,is-on-https redirects-http
+470101e,home,/scenes/corner-cafe,desktop,2026-12-16T01:36:51.795Z,13.7.0,100,100,78,100,100,260,260,0,0,698847,is-on-https redirects-http
+470101e,home,/scenes/lakeside-fire,mobile,2026-12-16T01:37:02.517Z,13.7.0,100,100,78,100,100,810,810,16,0,525531,is-on-https redirects-http
+470101e,home,/scenes/lakeside-fire,desktop,2026-12-16T01:37:12.915Z,13.7.0,100,100,78,100,100,260,260,0,0,667159,is-on-https redirects-http
+470101e,home,/scenes/tokyo-rain,mobile,2026-12-16T01:37:23.363Z,13.7.0,100,100,78,100,100,810,810,10.5,0,633103,is-on-https redirects-http
+470101e,home,/scenes/tokyo-rain,desktop,2026-12-16T01:37:33.788Z,13.7.0,100,100,78,100,100,260,260,0,0,677107,is-on-https redirects-http
+470101e,home,/scenes/stone-hearth,mobile,2026-12-16T01:37:44.267Z,13.7.0,100,100,78,100,100,810,810,21,0,524151,is-on-https redirects-http
+470101e,home,/scenes/stone-hearth,desktop,2026-12-16T01:37:54.696Z,13.7.0,100,100,78,100,100,260,260,0,0,559080,is-on-https redirects-http
+470101e,home,/scenes/midnight-library,mobile,2026-12-16T01:38:05.149Z,13.7.0,100,100,78,100,100,810,810,7.5,0,496280,is-on-https redirects-http
+470101e,home,/scenes/midnight-library,desktop,2026-12-16T01:38:15.585Z,13.7.0,100,100,78,100,100,260,260,0,0,629194,is-on-https redirects-http
+470101e,home,/scenes/sleeper-train,mobile,2026-12-16T01:38:26.068Z,13.7.0,100,100,78,100,100,810,810,9,0,479305,is-on-https redirects-http
+470101e,home,/scenes/sleeper-train,desktop,2026-12-16T01:38:36.476Z,13.7.0,100,100,78,100,100,260,260,0,0,569740,is-on-https redirects-http
+470101e,home,/scenes/amalfi-sunset,mobile,2026-12-16T01:38:47.000Z,13.7.0,100,100,78,100,100,810,810,16,0,660938,is-on-https redirects-http
+470101e,home,/scenes/amalfi-sunset,desktop,2026-12-16T01:38:57.419Z,13.7.0,100,100,78,100,100,260,260,0,0,701815,is-on-https redirects-http
+470101e,home,/scenes/fern-hollow,mobile,2026-12-16T01:39:07.903Z,13.7.0,100,100,78,100,100,810,810,15,0,769422,is-on-https redirects-http
+470101e,home,/scenes/fern-hollow,desktop,2026-12-16T01:39:18.342Z,13.7.0,100,100,78,100,100,260,260,0,0,799207,is-on-https redirects-http
+470101e,home,/scenes/northern-lights,mobile,2026-12-16T01:39:28.810Z,13.7.0,100,100,78,100,100,810,810,8,0,491946,is-on-https redirects-http
+470101e,home,/scenes/northern-lights,desktop,2026-12-16T01:39:39.284Z,13.7.0,100,100,78,100,100,260,260,0,0,520224,is-on-https redirects-http
+470101e,home,/scenes/kyoto-spring,mobile,2026-12-16T01:39:49.726Z,13.7.0,100,100,78,100,100,810,810,18,0,799286,is-on-https redirects-http
+470101e,home,/scenes/kyoto-spring,desktop,2026-12-16T01:40:00.177Z,13.7.0,100,100,78,100,100,260,260,0,0,820677,is-on-https redirects-http
+470101e,home,/scenes/first-snow,mobile,2026-12-16T01:40:10.694Z,13.7.0,100,100,78,100,100,810,1350,15.5,0,655317,is-on-https redirects-http
+470101e,home,/scenes/first-snow,desktop,2026-12-16T01:40:21.124Z,13.7.0,100,100,78,100,100,260,260,0,0,689390,is-on-https redirects-http
+470101e,home,/scenes/blue-drift,mobile,2026-12-16T01:40:31.619Z,13.7.0,100,100,78,100,100,810,1827.5,17.5,0,311629,is-on-https redirects-http
+470101e,home,/scenes/blue-drift,desktop,2026-12-16T01:40:42.035Z,13.7.0,100,100,78,100,100,260,260,0,0,360714,is-on-https redirects-http
+470101e,home,/scenes/stardust,mobile,2026-12-16T01:40:52.475Z,13.7.0,100,100,78,100,100,810,1125,32.5,0,320462,is-on-https redirects-http
+470101e,home,/scenes/stardust,desktop,2026-12-16T01:41:02.923Z,13.7.0,100,100,78,100,100,260,554,0,0,369547,is-on-https redirects-http
+470101e,loopback,/,mobile,2026-12-16T01:41:14.585Z,13.7.0,100,100,100,100,100,755.183,755.183,11.5,0,525460,
+470101e,loopback,/,desktop,2026-12-16T01:41:24.666Z,13.7.0,100,100,100,100,100,205.9,205.9,0,0,667088,
+470101e,loopback,/about,mobile,2026-12-16T01:41:34.819Z,13.7.0,100,100,100,100,100,757.479,757.479,12,0,514015,
+470101e,loopback,/about,desktop,2026-12-16T01:41:44.869Z,13.7.0,100,100,100,100,100,204.988,204.988,0,0,611639,
+470101e,loopback,/scenes/corner-cafe,mobile,2026-12-16T01:41:54.861Z,13.7.0,100,100,100,100,100,753.953,753.953,8,0,553741,
+470101e,loopback,/scenes/corner-cafe,desktop,2026-12-16T01:42:04.935Z,13.7.0,100,100,100,100,100,404.579,404.579,0,0,698847,
