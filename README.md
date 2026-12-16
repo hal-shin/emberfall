@@ -121,6 +121,10 @@ EMBERFALL_SOAK=1 pnpm exec playwright test --project chrome -g 'unattended playb
 
 The ordinary suite starts and stops its own preview server on port 4193 unless `EMBERFALL_URL` supplies a deployed URL. The file test disables networking. The optional checks run a real one-minute wind-down and over five minutes of unattended playback.
 
+### Site audits
+
+Run `pnpm audit:site` against the built Docker site on port 4187. Lighthouse launches a clean Chrome profile for each mobile and desktop run. It checks performance, accessibility, best practices, SEO and Agentic Browsing on the player and About page. To check another deployment or repeat a run, use `EMBERFALL_URL=http://localhost:4187 AUDIT_RUNS=3 pnpm audit:site / /about`. Reports and a machine-readable summary land in `.work/audit/`. Compare the same address and device profile across runs. An HTTP-only LAN deployment incurs the two HTTPS deductions.
+
 ### Retrain the model
 
 The trained weights are committed. Training is only needed if you want to change the dynamics.
