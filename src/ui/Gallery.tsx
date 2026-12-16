@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronLeft, ChevronRight, Heart } from 'lucide-react'
-import { scenes, thumbnail } from '../catalog.ts'
+import { compactTile, scenes, thumbnail } from '../catalog.ts'
 import { activate, audio } from '../player.ts'
 import { activeMix, usePlayer } from '../state.ts'
 import { IconButton } from './primitives.tsx'
@@ -51,6 +51,7 @@ export function Gallery() {
   const moved = useRef(false)
   const [left, setLeft] = useState(false)
   const [right, setRight] = useState(true)
+  const [near, setNear] = useState<Set<string>>(() => new Set([scene]))
   const behavior = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth')
 
   function revealScene(motion: ScrollBehavior) {
@@ -68,6 +69,22 @@ export function Gallery() {
 
   useEffect(() => {
     const el = row.current!
+    // Native lazy loading fetches most of this horizontal strip on phones.
+    // Keep one tile ahead of a swipe and let offscreen styles stay unloaded.
+    const tiles = new IntersectionObserver(
+      (entries) =>
+        setNear((previous) => {
+          const next = new Set(previous)
+          for (const entry of entries) {
+            const id = (entry.target as HTMLElement).dataset.scene!
+            if (entry.isIntersecting) next.add(id)
+            else next.delete(id)
+          }
+          return next
+        }),
+      { root: el, rootMargin: '0px 156px' },
+    )
+    for (const tile of el.children) tiles.observe(tile)
     function edges() {
       setLeft(el.scrollLeft > 4)
       setRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 5)
@@ -87,6 +104,7 @@ export function Gallery() {
     observer.observe(el)
     edges()
     return () => {
+      tiles.disconnect()
       el.removeEventListener('scroll', edges)
       el.removeEventListener('wheel', wheel)
       observer.disconnect()
@@ -147,6 +165,7 @@ export function Gallery() {
               type="button"
               key={s.id}
               className="tile"
+              data-scene={s.id}
               ref={active ? sel : undefined}
               aria-label={s.name}
               aria-current={active ? 'true' : undefined}
@@ -156,7 +175,23 @@ export function Gallery() {
               }}
             >
               <span className="tile-picture">
-                <img src={thumbnail(s.id, style)} alt="" draggable={false} />
+                {state.panel !== 'about' && (active || near.has(s.id)) && (
+                  <picture>
+                    <source
+                      media="(max-width: 760px), (max-width: 1920px) and (max-resolution: 1.5dppx)"
+                      srcSet={compactTile(s.id, style)}
+                    />
+                    <img
+                      src={thumbnail(s.id, style)}
+                      width="420"
+                      height="236"
+                      alt=""
+                      draggable={false}
+                      decoding="async"
+                      fetchPriority="low"
+                    />
+                  </picture>
+                )}
                 {favorites.includes(s.id) && (
                   <Heart size={14} fill="currentColor" className="heart-mark" />
                 )}

@@ -5,6 +5,7 @@ declare global {
 }
 declare const __MEDIA_REVISIONS__: Record<string, string>
 const revisions = typeof __MEDIA_REVISIONS__ === 'undefined' ? {} : __MEDIA_REVISIONS__
+export const portable = typeof window !== 'undefined' && !!window.emberfallAsset
 
 /** Only the offline package installs a resolver, keyed by unversioned paths. */
 export function asset(path: string) {

@@ -138,7 +138,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
   // Only Film noir, Neon and the two fully generated worlds need
   // a second pass. Draw the moving particles into the same image first, so
   // even flying sparks and snow are printed in the selected medium.
-  const developed = program(gl, vertex, finish)
+  let developed: ReturnType<typeof program> | undefined
   const surface = texture(gl, 3)
   const buffer = gl.createFramebuffer()!
   let targetWidth = 0,
@@ -163,7 +163,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
   }
 
   function finishFrame(m: Motion) {
-    if (!useFinish) return
+    if (!useFinish || !developed) return
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.useProgram(developed.program)
     const u = developed.use
@@ -206,6 +206,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
         style === 'noir' ||
         style === 'neon' ||
         (generated && ['oil', 'wood', 'wash', 'paper', 'glass'].includes(style))
+      if (useFinish) developed ??= program(gl, vertex, finish)
       if (!programs.has(id)) programs.set(id, program(gl, vertex, common + sources[id] + main))
       current = programs.get(id)!
       anchor = roomAnchor(id, m.tall, style)
@@ -282,7 +283,7 @@ export function makeWebGL(gl: GL, seed = crypto.getRandomValues(new Uint32Array(
       gl.deleteTexture(mask)
       gl.deleteTexture(surface)
       gl.deleteFramebuffer(buffer)
-      gl.deleteProgram(developed.program)
+      if (developed) gl.deleteProgram(developed.program)
       gl.deleteBuffer(screenTriangle)
       gl.deleteBuffer(particleBuffer)
       gl.deleteVertexArray(particles)

@@ -4,10 +4,11 @@ import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, copyFileSync } from 'node:fs'
-import { sceneIds, styleIds } from '../src/catalog.ts'
+import { hasPortrait, sceneIds, styleIds } from '../src/catalog.ts'
 
 const requested = process.argv.slice(2)
-const selected = requested.length ? requested : styleIds
+const previews = requested[0] === '--previews'
+const selected = previews ? ['natural'] : requested.length ? requested : styleIds
 const rooms = process.env.EMBERFALL_SCENES?.split(',') ?? sceneIds
 if (rooms.some((id) => !sceneIds.includes(id))) throw Error('Unknown scene')
 if (selected.some((style) => !styleIds.includes(style))) throw Error('Unknown thumbnail style')
@@ -41,19 +42,19 @@ try {
     })
     if (!gl) throw Error('WebGL2 required for gallery rendering')
     const painter = makeWebGL(gl, 661516)
-    window.renderThumbnail = async ({ id, style }) => {
+    window.renderThumbnail = async ({ id, style, tall = false }) => {
       const scene = sceneById(id)
-      const source = backdrop(id, style)
+      const source = backdrop(id, style, tall)
       const image = source ? new Image() : null
       if (image) {
         image.src = source
         await image.decode()
       }
-      const m = new Motion(scene, false, 328882)
+      const m = new Motion(scene, tall, 328882)
       const seconds = { alpine: 5, hearth: 5, tokyo: 12 }[id] ?? 1
       painter.switchTo(m, image, style)
-      canvas.width = style === 'pixel' ? 384 : 1672
-      canvas.height = style === 'pixel' ? 216 : 941
+      canvas.width = style === 'pixel' ? 384 : tall ? 941 : 1672
+      canvas.height = style === 'pixel' ? 216 : tall ? 1672 : 941
       for (let frame = 0; frame < seconds * 45; frame++) m.advance(1 / 45, 1 / 45)
       painter.render(m, { x: 0, y: 0, w: 1, h: 1 })
       const error = gl.getError()
@@ -64,6 +65,46 @@ try {
   for (const id of rooms) {
     for (const style of selected) {
       const frame = await page.evaluate((args) => window.renderThumbnail(args), { id, style })
+      if (previews) {
+        const write = (file, data, size, quality) => {
+          execFileSync(
+            'cwebp',
+            [
+              '-quiet',
+              '-sharp_yuv',
+              '-m',
+              '6',
+              '-q',
+              quality,
+              '-resize',
+              ...size,
+              '-o',
+              file,
+              '--',
+              '-',
+            ],
+            { input: Buffer.from(data, 'base64') },
+          )
+        }
+        mkdirSync('public/optimized', { recursive: true })
+        const path = 'public/optimized/' + id
+        write(path + '-tile.webp', frame, ['260', '146'], '79')
+        write(path + '-poster.webp', frame, ['768', '432'], '72')
+        if (hasPortrait(id)) {
+          const portrait = await page.evaluate((args) => window.renderThumbnail(args), {
+            id,
+            style,
+            tall: true,
+          })
+          write(path + '-portrait.webp', portrait, ['360', '640'], '74')
+        }
+        execFileSync(
+          'magick',
+          ['png:-', '-resize', '1200x', '-strip', '-quality', '86', path + '-share.jpg'],
+          { input: Buffer.from(frame, 'base64') },
+        )
+        continue
+      }
       const target = staging + '/' + id + '-' + style + '.webp'
       const options =
         style === 'pixel'
@@ -79,6 +120,7 @@ try {
   await browser?.close()
   await server.close()
 }
+if (previews) process.exit(0)
 mkdirSync('public/thumbs', { recursive: true })
 for (const id of rooms) {
   for (const style of selected) {

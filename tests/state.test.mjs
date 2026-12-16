@@ -1,10 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import {
   backdrop,
+  compactTile,
+  compressedArt,
   entryLevel,
   hasPortrait,
+  poster,
   sceneById,
   scenes,
   soundIds,
@@ -15,6 +18,21 @@ import { LAYERS } from '../public/audio/engine.js'
 import { defaults, levels, parseSettings, sleepProgress } from '../src/state.ts'
 import { Motion } from '../src/engine/motion.ts'
 import { roomAnchor } from '../src/engine/rooms.ts'
+
+test('web previews and compressed textures cover the catalog without increasing the offline file', () => {
+  for (const { id } of scenes) {
+    assert.ok(existsSync('public/optimized/' + id + '-share.jpg'))
+    assert.ok(statSync('public' + compactTile(id, 'natural')).size < 22000)
+    for (const tall of [true, false]) {
+      assert.ok(existsSync('public' + poster(id, 'natural', tall)))
+      const original = backdrop(id, 'natural', tall)
+      const compact = compressedArt(id, 'natural', tall)
+      if (!original) assert.equal(compact, null)
+      else assert.ok(statSync('public' + compact).size < statSync('public' + original).size)
+      assert.equal(compressedArt(id, 'pixel', tall), null)
+    }
+  }
+})
 
 test('every combination has a local preview and all the art and sound it needs', () => {
   assert.deepEqual(soundIds, LAYERS)

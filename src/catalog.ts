@@ -1,4 +1,4 @@
-import { asset } from './assets.ts'
+import { asset, portable } from './assets.ts'
 import type { Regime } from './engine/weather.ts'
 
 export const sounds = {
@@ -219,6 +219,23 @@ export const thumbnail = (scene: SceneId, style: Style) =>
   asset('/thumbs/' + scene + '-' + style + '.webp')
 export const hasPortrait = (scene: SceneId) =>
   scene === 'alpine' || scene === 'library' || scene === 'cafe' || scene === 'train'
+
+export function poster(scene: SceneId, style: Style, portrait = false) {
+  if (portable || style !== 'natural') return thumbnail(scene, style)
+  return asset(
+    '/optimized/' + scene + (portrait && hasPortrait(scene) ? '-portrait' : '-poster') + '.webp',
+  )
+}
+
+export function compactTile(scene: SceneId, style: Style) {
+  if (!portable && style === 'natural') return asset('/optimized/' + scene + '-tile.webp')
+  return thumbnail(scene, style)
+}
+
+export function compressedArt(scene: SceneId, style: Style, tall: boolean) {
+  if (portable || (style !== 'natural' && style !== 'noir') || !backdrop(scene, style, tall)) return null
+  return asset('/optimized/' + scene + (tall && hasPortrait(scene) ? '-tall' : '') + '.avif')
+}
 export function backdrop(scene: SceneId, style: Style, tall = false) {
   if (scene === 'galaxy' || scene === 'jellies') return null
   const variant = tall && hasPortrait(scene) ? '-tall' : ''

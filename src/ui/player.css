@@ -107,9 +107,22 @@ img {
   width: 100%;
   height: 100%;
 }
-.stage {
-  background-position: center;
-  background-size: cover;
+.poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+/* An opaque WebGL canvas starts black until the first frame is uploaded. */
+.stage:not([data-scene]) canvas,
+.stage[data-scene] .poster {
+  visibility: hidden;
+}
+.tile-picture picture,
+.poster {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .stage .outgoing {
   opacity: 0;

@@ -17,7 +17,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { asset } from './assets.ts'
-import { sceneById, sounds, styles, thumbnail } from './catalog.ts'
+import { hasPortrait, poster, sceneById, sounds, styles } from './catalog.ts'
 import { mountScreen } from './engine/screen.ts'
 import { aboutHref } from './links.ts'
 import { mountPlayer, setVolume, step, togglePanel, togglePlayback } from './player.ts'
@@ -30,17 +30,24 @@ import { Fader, IconButton, MuteButton, Remaining } from './ui/primitives.tsx'
 
 function Stage() {
   const ref = useRef<HTMLDivElement>(null)
-  const { scene, style, panel } = usePlayer()
+  const scene = usePlayer((s) => s.scene)
+  const about = usePlayer((s) => s.panel === 'about')
+  // The canvas retains its own outgoing frame for subsequent scene changes.
+  // Fetch one small still while the initial art and renderer are on the way.
+  const initial = useRef({ scene, style: usePlayer.getState().style }).current
   useEffect(() => mountScreen(ref.current!), [])
   return (
-    <div
-      className="stage"
-      ref={ref}
-      role="img"
-      aria-hidden={panel === 'about'}
-      aria-label={sceneById(scene).alt}
-      style={{ backgroundImage: 'url(' + thumbnail(scene, style) + ')' }}
-    />
+    <div className="stage" ref={ref} role="img" aria-hidden={about} aria-label={sceneById(scene).alt}>
+      <picture className="poster">
+        {hasPortrait(initial.scene) && (
+          <source
+            media="(aspect-ratio < 946/1000)"
+            srcSet={poster(initial.scene, initial.style, true)}
+          />
+        )}
+        <img src={poster(initial.scene, initial.style)} alt="" fetchPriority="high" />
+      </picture>
+    </div>
   )
 }
 

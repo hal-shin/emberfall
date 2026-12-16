@@ -1,4 +1,4 @@
-import { backdrop, hasPortrait, sceneById, type Style } from '../catalog.ts'
+import { backdrop, compressedArt, hasPortrait, sceneById, type Style } from '../catalog.ts'
 import { sceneMix, get, notify, set, sleepProgress, usePlayer } from '../state.ts'
 import { audio } from '../player.ts'
 import { makeSoftware } from './fallback.ts'
@@ -29,6 +29,7 @@ async function loadArt(url: string | null) {
   if (!url) return null
   const image = new Image()
   image.decoding = 'async'
+  image.fetchPriority = 'high'
   // Start decoding only after the request has delivered its bytes. WebKit
   // cancels pending network requests before pagehide on a quick refresh.
   // Calling decode() earlier makes that cancellation look like corrupt art.
@@ -66,6 +67,7 @@ export function mountScreen(stage: HTMLElement) {
   let lastDraw = 0
   let lastWeather = 0
   let portrait = false
+  let mobile = false
   let dirty = true
   let size: View = { x: 0, y: 0, w: 1, h: 1 }
   let paintSize = size
@@ -107,6 +109,7 @@ export function mountScreen(stage: HTMLElement) {
     if (disposed || !current) return
     const width = Math.max(1, stage.clientWidth)
     const height = Math.max(1, stage.clientHeight)
+    mobile = width < 850
     const aspect = width / height
     size = crop(current, aspect)
     const cap = software ? 920_000 : 2_550_000 * quality
@@ -167,7 +170,11 @@ export function mountScreen(stage: HTMLElement) {
     const token = ++serial
     stage.setAttribute('aria-busy', 'true')
     try {
-      const image = await loadArt(backdrop(scene, nextStyle, tall))
+      const avif = compressedArt(scene, nextStyle, tall)
+      const original = () => loadArt(backdrop(scene, nextStyle, tall))
+      const image = await (avif
+        ? loadArt(avif).catch(() => (token === serial && !disposed ? original() : null))
+        : original())
       if (disposed || token !== serial) return
       const motion =
         current?.scene.id === scene && current.tall === tall
@@ -216,7 +223,6 @@ export function mountScreen(stage: HTMLElement) {
     const state = get()
     const playing = state.mode === 'playing' || state.mode === 'preview'
     if (state.mode === 'asleep') return
-    const mobile = stage.clientWidth < 850
     const fps =
       style === 'pixel'
         ? reduced.matches
@@ -226,7 +232,7 @@ export function mountScreen(stage: HTMLElement) {
           ? 18
           : software
             ? 25
-            : mobile
+            : mobile || state.mode === 'preview' || !!state.panel
               ? 30
               : 60
     const elapsed = lastDraw ? Math.max(0, now - lastDraw) : 0
@@ -369,6 +375,7 @@ export function mountScreen(stage: HTMLElement) {
     window.removeEventListener('pagehide', pageHide)
     window.removeEventListener('pageshow', pageShow)
     painter.dispose()
-    stage.replaceChildren()
+    canvas.remove()
+    snapshot.remove()
   }
 }

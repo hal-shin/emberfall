@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react'
 // cached previews and the sound engine in step with revised art and shaders.
 function mediaRevisions() {
   const revisions: Record<string, string> = {}
-  for (const dir of ['art', 'thumbs', 'audio']) {
+  for (const dir of ['art', 'thumbs', 'audio', 'optimized']) {
     for (const file of readdirSync('public/' + dir).sort()) {
       if (file.startsWith('.')) continue
       const path = '/' + dir + '/' + file
