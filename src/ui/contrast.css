@@ -1,0 +1,85 @@
+/* System contrast themes remove gradients and box shadows. Keep a solid
+   surface behind text while the scene stays visible between the controls. */
+@media (forced-colors: active) {
+  .player .panel,
+  .player .about-page,
+  .player .toast,
+  .player .controls footer,
+  .player .topbar::before {
+    background: Canvas;
+    color: CanvasText;
+  }
+  .player .shade,
+  .gallery:before,
+  .gallery:after {
+    display: none;
+  }
+  .topbar {
+    isolation: isolate;
+  }
+  .player .topbar::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--top)) calc(10px - var(--right)) -5px calc(-1 * var(--left));
+  }
+  .player .controls footer {
+    padding-top: 12px;
+  }
+  .player:has(.panel) .controls {
+    visibility: hidden;
+  }
+  .player :is(.tool, .icon-button) {
+    outline: 1px solid ButtonText;
+    outline-offset: -2px;
+  }
+  .player :is(button, a, input):focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
+  }
+  .player button svg {
+    color: ButtonText;
+    filter: none;
+  }
+  .player .liked svg,
+  .player .style-choice i svg {
+    color: HighlightText;
+  }
+  .player :is(.style-choice[aria-pressed='true'] > span, .tile[aria-current] .tile-picture) {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
+  }
+  .player
+    :is(.tile[aria-current] .tile-name, .pixel-size [aria-pressed='true'], .liked, .style-choice i) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .tile-picture img {
+    filter: none;
+  }
+  .player .fader {
+    forced-color-adjust: none;
+    --range-track: GrayText;
+    --range-ink: ButtonText;
+  }
+  .player .toggle::before,
+  .player .toggle span {
+    forced-color-adjust: none;
+    transition: none;
+  }
+  .player .toggle::before {
+    background: Canvas;
+    box-sizing: border-box;
+    border: 2px solid ButtonText;
+  }
+  .player .toggle span {
+    background: ButtonText;
+  }
+  .player .toggle[aria-checked='true']::before {
+    background: Highlight;
+  }
+  .player .toggle[aria-checked='true'] span {
+    background: HighlightText;
+  }
+}

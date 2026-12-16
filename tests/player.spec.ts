@@ -700,6 +700,91 @@ test('controls fit small, tall and wide viewports without horizontal document sc
   }
 })
 
+test('a zoomed window keeps transport targets separate and allows text-spacing overrides', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 200 })
+  await open(page)
+  await page.addStyleTag({
+    content:
+      '* { letter-spacing:.12em !important; word-spacing:.16em !important; line-height:1.5 !important } p {margin-bottom:2em !important}',
+  })
+  for (const [width, height] of [
+    [320, 200],
+    [350, 290],
+    [400, 455],
+    [320, 568],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const issues = await page.evaluate(() => {
+      const targets = Array.from(
+        document.querySelectorAll<HTMLElement>('.topbar :is(button,a),.control-row button'),
+      ).filter((el) => el.offsetHeight)
+      return targets.flatMap((a, index) => {
+        const r = a.getBoundingClientRect()
+        if (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)
+          return [a.className + ' clipped']
+        return targets
+          .slice(index + 1)
+          .filter((b) => {
+            const s = b.getBoundingClientRect()
+            return (
+              r.left < s.right - 1 &&
+              r.right > s.left + 1 &&
+              r.top < s.bottom - 1 &&
+              r.bottom > s.top + 1
+            )
+          })
+          .map((b) => a.className + ' crosses ' + b.className)
+      })
+    })
+    expect(issues, width + 'x' + height).toEqual([])
+    await button(page, 'Visual style').press('Enter')
+    await expect(button(page, 'Close panel')).toBeInViewport({ ratio: 0.99 })
+    const overflow = await page.locator('.panel-inner').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(overflow).toBeLessThanOrEqual(1)
+    await button(page, 'Film noir').focus()
+    await expect(button(page, 'Film noir')).toBeInViewport()
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('system contrast colors preserve solid dialogs, slider tracks and visible switch positions', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Forced palette emulation in Chromium')
+  await page.emulateMedia({ forcedColors: 'active', colorScheme: 'dark' })
+  await open(page)
+  for (const palette of ['dark', 'light'] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: palette })
+    await button(page, 'Sound mixer').press('Enter')
+    const panel = page.getByRole('dialog')
+    await expect(panel).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(panel.getByRole('slider', { name: 'Master volume' })).not.toHaveCSS(
+      'background-image',
+      'none',
+    )
+    const carry = page.getByRole('switch', { name: 'Keep sounds across scenes' })
+    const state = () =>
+      carry.evaluate((el) => {
+        const knob = getComputedStyle(el.querySelector('span')!)
+        return {
+          position: knob.transform,
+          ink: knob.backgroundColor,
+          track: getComputedStyle(el, '::before').backgroundColor,
+        }
+      })
+    const before = await state()
+    expect(before.ink).not.toBe(before.track)
+    await carry.press('Space')
+    await expect.poll(async () => (await state()).position).not.toBe(before.position)
+    const after = await state()
+    expect(after.ink).not.toBe(after.track)
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('accessibility scan of the player and every panel', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Scan in Chromium')
   await open(page)
