@@ -3,38 +3,39 @@ import { AxeBuilder } from '@axe-core/playwright'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { sample } from './glyphs.mjs'
 
-// Isolate the part of the interface under test. Text on the background
-// canvas is measured across all styles in contrast.mjs.
-async function panelColors(page, incomplete) {
+// Freeze the app only after axe has inspected the interactive page. This
+// keeps weather, fading notifications and playback on the same frame for
+// all three captures without changing the listener's motion preference.
+async function reviewColors(page, incomplete) {
   const candidates = incomplete
     .filter((rule) => rule.id === 'color-contrast')
     .flatMap((rule) => rule.nodes.map((n) => n.target[0]))
+  if (!candidates.length) return []
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(new Date(now + 100))
   const targets = await page.evaluate((selectors) => {
     const scroll = document.querySelector('.panel-inner, .about-page')
-    if (!scroll) return null
-    const nodes = []
-    for (const selector of selectors) {
-      const el = document.querySelector(selector)
-      if (el?.closest('.panel,.about-page') && !el.closest('button:disabled')) nodes.push(selector)
-    }
+    const nodes = selectors.filter((s) => !document.querySelector(s)?.closest('button:disabled'))
     const stops = [0]
-    while (stops.at(-1) + scroll.clientHeight < scroll.scrollHeight) {
+    while (scroll && stops.at(-1) + scroll.clientHeight < scroll.scrollHeight) {
       if (scroll.clientHeight < 32) throw Error('Scrollable area too short')
       stops.push(stops.at(-1) + scroll.clientHeight - 24)
     }
     return { nodes, stops }
   }, candidates)
-  if (!targets) return []
   const covered = new Map()
   for (const stop of targets.stops) {
     await page.evaluate((y) => {
-      document.querySelector('.panel-inner, .about-page').scrollTop = y
+      document.querySelector('.panel-inner, .about-page')?.scrollTo({ top: y, behavior: 'instant' })
     }, stop)
     const parts = await sample(page, targets.nodes)
     for (const p of parts) {
       const existing = covered.get(p.selector)
       if (!existing || (p.count && (!existing.count || existing.min > p.min))) covered.set(p.selector, p)
     }
+  }
+  for (const selector of targets.nodes) {
+    if (!covered.has(selector)) throw Error('Could not inspect ' + selector)
   }
   return [...covered.values()]
 }
@@ -210,6 +211,7 @@ try {
     for (const [name, path, setup, ready] of selected) {
       const context = await browser.newContext({ viewport: { width, height }, reducedMotion })
       const page = await context.newPage()
+      await page.clock.install({ time: new Date() })
       page.setDefaultTimeout(8000)
       page.on('pageerror', (error) => results.pageErrors.push({ profile, name, message: error.message }))
       try {
@@ -229,7 +231,7 @@ try {
         )
         const audit = await new AxeBuilder({ page }).withTags(tags).analyze()
         const { url, testEngine, violations, incomplete, passes, inapplicable } = audit
-        const contrast = await panelColors(page, incomplete)
+        const contrast = await reviewColors(page, incomplete)
         results.scans.push({
           contrast,
           profile,
@@ -271,6 +273,6 @@ console.log(
   manual.length,
   'inconclusive axe nodes,',
   results.scans.flatMap((s) => s.contrast ?? []).length,
-  'panel and About text areas sampled',
+  'text areas sampled',
 )
 if (failures.length || results.pageErrors.length) process.exitCode = 1
