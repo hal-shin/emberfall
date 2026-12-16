@@ -127,7 +127,11 @@ The ordinary suite starts and stops its own preview server on port 4193 unless `
 
 ### Site audits
 
+The [release audit](docs/audit.md) covers the home server, load times, search and agent discovery, keyboard operation, contrast and the offline player.
+
 Run `pnpm audit:site` against the built Docker site on port 4187. Lighthouse launches a clean Chrome profile for each mobile and desktop run. It checks performance, accessibility, best practices, SEO and Agentic Browsing on the player and About page. To check another deployment or repeat a run, use `EMBERFALL_URL=http://localhost:4187 AUDIT_RUNS=3 pnpm audit:site / /about`. Reports and a machine-readable summary land in `.work/audit/`. Compare the same address and device profile across runs. An HTTP-only LAN deployment incurs the two HTTPS deductions.
+
+Use `AUDIT_RUNS=3 pnpm audit:startup` for a separate timing check on a 390 × 844 screen at 1.6 Mbps and 150 ms latency. It measures first contentful paint and the first live WebGL draw on both fresh and repeat visits. The same `EMBERFALL_URL` setting works for scene URLs.
 
 Use `pnpm audit:accessibility` for the axe checks across the player, panels and reduced-motion settings. Use `pnpm audit:contrast` for text over all scene and style combinations on narrow and desktop screens. Both use the same `EMBERFALL_URL` and store detailed results alongside Lighthouse. They exit with an error on violations or incomplete runs. Review axe's inconclusive results separately. A sampled frame cannot represent every moment of a live scene.
 
